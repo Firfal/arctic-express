@@ -1,6 +1,12 @@
 /**
  * Demo data (issue #11): one demo store with 3 products and their pricing rules.
  *
+ * The store is Joulu & Co., the demo merchant site in demo-store/ (issue #9):
+ * its hero product is the Santa suit (prod_demo_down_parka). Names and
+ * descriptions stay plain and searchable, since Keenable looks for competitors
+ * with them. Ids and cents are the historical ones (tests rely on them), hence
+ * the id prod_demo_down_parka for the suit.
+ *
  *   npm run db:seed     add the demo store if it is missing (keeps everything else)
  *   npm run db:reset    delete the local database file, then seed
  *
@@ -13,8 +19,8 @@ import { databasePath, nowIso, openDb, type Db } from "./index";
 
 export const DEMO_STORE = {
   id: "store_demo",
-  name: "Aurora Outfitters",
-  url: "http://localhost:3000/store",
+  name: "Joulu & Co.",
+  url: "http://localhost:8791/",
 };
 
 /** Cents. Floor = production + shipping + minimum margin. */
@@ -39,8 +45,13 @@ export const DEMO_PRODUCTS = [
   },
   {
     id: "prod_demo_down_parka",
-    name: "Arctic down parka",
-    description: "800-fill down parka with a storm hood, built for polar nights.",
+    // Hero of the demo, sold on Joulu & Co. Never write "costume" here: the leak tests reject any "cost" in the public catalog.
+    // Market about €190 to €340 for deluxe velvet suits.
+    name: "Deluxe velvet Santa Claus suit, 10-piece set",
+    description:
+      "Adult Santa suit in plush velvet with white faux fur: jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows and gift sack. Sizes M to 3XL.",
+    // Served by the demo store (demo-store/, port 8791): the chat shows it on the product card.
+    imageUrl: "http://localhost:8791/assets/img/santa-tree-800.jpg",
     listPriceCents: 34900,
     productionCostCents: 14500,
     shippingCostCents: 1500,
@@ -59,8 +70,8 @@ export function seedDemoStore(db: Db): void {
       now,
     );
     const insertProduct = db.prepare(
-      `INSERT OR IGNORE INTO products (id, store_id, name, description, list_price_cents, currency, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'EUR', ?)`,
+      `INSERT OR IGNORE INTO products (id, store_id, name, description, image_url, list_price_cents, currency, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'EUR', ?)`,
     );
     const insertRules = db.prepare(
       `INSERT OR IGNORE INTO pricing_rules
@@ -68,7 +79,7 @@ export function seedDemoStore(db: Db): void {
        VALUES (?, ?, ?, ?, ?)`,
     );
     for (const p of DEMO_PRODUCTS) {
-      insertProduct.run(p.id, DEMO_STORE.id, p.name, p.description, p.listPriceCents, now);
+      insertProduct.run(p.id, DEMO_STORE.id, p.name, p.description, "imageUrl" in p ? p.imageUrl : null, p.listPriceCents, now);
       insertRules.run(p.id, p.productionCostCents, p.shippingCostCents, p.minMarginCents, now);
     }
   })();

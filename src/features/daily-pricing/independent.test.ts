@@ -113,7 +113,7 @@ describe("1. the floor", () => {
       assertAllAtOrAboveFloor();
     }
     expect(price(BASE)).toBe(5300);
-    const last = rows().at(-1)!;
+    const last = rows().filter((r) => r.product_id === BASE).at(-1)!;
     expect(last.reason).toContain(FLOOR_HELD_PHRASE);
   });
 
@@ -134,7 +134,7 @@ describe("1. the floor", () => {
     expect(floorOf(BASE)).toBe(5301);
     await runPricing({ db, market: market({ [BASE]: [1000] }), now: () => at("08:00:00") });
     expect(price(BASE)).toBe(5400);
-    expect(rows().at(-1)!.reason).toContain(FLOOR_HELD_PHRASE);
+    expect(rows().filter((r) => r.product_id === BASE).at(-1)!.reason).toContain(FLOOR_HELD_PHRASE);
     assertAllAtOrAboveFloor();
   });
 
