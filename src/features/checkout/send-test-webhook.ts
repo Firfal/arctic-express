@@ -10,6 +10,7 @@ if (!dealId) throw new Error("Usage: npx tsx --conditions=react-server src/featu
 if (!secret) throw new Error("Set CREEM_WEBHOOK_SECRET in .env.");
 
 const db = openDb(databasePath());
+async function main() {
 try {
   const deal = db.prepare("SELECT creem_checkout_id FROM deals WHERE id = ?").get(dealId) as
     | { creem_checkout_id: string | null }
@@ -23,7 +24,7 @@ try {
     object: { id: deal.creem_checkout_id, object: "checkout", status: "completed" },
   };
   const rawBody = JSON.stringify(event);
-  const signature = createHmac("sha256", secret).update(rawBody).digest("hex");
+  const signature = createHmac("sha256", secret!).update(rawBody).digest("hex");
   const target = process.env.WEBHOOK_URL || "http://localhost:3000/api/creem/webhook";
   const response = await fetch(target, {
     method: "POST",
@@ -35,3 +36,9 @@ try {
 } finally {
   db.close();
 }
+}
+
+main().catch(() => {
+  console.error("Test webhook could not be sent.");
+  process.exitCode = 1;
+});

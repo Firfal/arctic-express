@@ -10,6 +10,7 @@ if (!apiKey) throw new Error("Set CREEM_TEST_API_KEY (or CREEM_API_KEY to a test
 const creem = new Creem({ apiKey, server: "test" });
 const db = openDb(databasePath());
 
+async function main() {
 try {
   const products = db
     .prepare("SELECT id, name, description, list_price_cents, creem_product_id FROM products ORDER BY id")
@@ -44,3 +45,9 @@ try {
 } finally {
   db.close();
 }
+}
+
+main().catch(() => {
+  console.error("Creem test product setup failed.");
+  process.exitCode = 1;
+});
