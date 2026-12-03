@@ -93,12 +93,14 @@ function agreed(view: NegotiationView): Deal {
 describe("MCP buyer tools over the official Streamable HTTP client", () => {
   it("advertises clear schemas for each required buyer operation", async () => {
     const { app } = setup(); const { client } = await connect(app);
+    expect(client.getInstructions()).toContain("negotiable starting prices");
+    expect(client.getInstructions()).toMatch(/list_products.*start_negotiation.*send_message.*get_checkout_link.*a human approve and pay/);
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining([
       "list_products", "start_negotiation", "send_message", "get_negotiation", "get_checkout_link", "get_order_status",
     ]));
     for (const tool of tools) {
-      expect(tool.description?.length).toBeGreaterThan(20);
+      expect(tool.description).toContain("negotiable starting prices");
       expect(tool.inputSchema.type).toBe("object");
       expect(JSON.stringify(tool)).not.toMatch(/productionCost|shippingCost|minMargin|floorCents|systemPrompt/);
     }
@@ -106,9 +108,16 @@ describe("MCP buyer tools over the official Streamable HTTP client", () => {
 
   it("lists public products and creates an agent MCP negotiation", async () => {
     const { app, entries } = setup(); const { client } = await connect(app);
-    const listed = JSON.stringify(data(await client.callTool({ name: "list_products", arguments: {} })));
-    expect(listed).toContain(product.name); expect(listed).toContain("8900");
-    expect(listed).not.toMatch(/cost|floor|margin|prompt/i);
+    const listed = data(await client.callTool({ name: "list_products", arguments: {} }));
+    expect(listed).toMatchObject({ products: [{
+      id: product.id,
+      name: product.name,
+      listPriceCents: 8900,
+      currency: product.currency,
+      negotiable: true,
+      how: expect.stringMatching(/start_negotiation.*send_message/),
+    }] });
+    expect(JSON.stringify(listed)).not.toMatch(/cost|floor|margin|prompt/i);
     const opened = await start(client);
     expect(opened.sessionId).toBe(opened.view.negotiation.id);
     const completed = entries.filter((entry) => entry.phase === "completed");
