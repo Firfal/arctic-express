@@ -108,8 +108,9 @@ it.each([
       await expect(result).rejects.toMatchObject({
         code: 1,
         stderr: expect.stringContaining("Deal exceeds the buyer's maximum unit price."),
-        stdout: expect.not.stringMatching(/Deal:|Creem checkout:/),
+        stdout: expect.not.stringMatching(/^(?:Deal:|Creem checkout:)/m),
       });
+      expect(checkout).toHaveBeenCalledTimes(1); // The seller created it, but the buyer never requested it.
     } else if (offeredDiscount && !budget) {
       const { stdout, stderr } = await result;
       expect(stderr).toBe("");
