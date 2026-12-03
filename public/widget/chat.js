@@ -172,7 +172,9 @@ function fillMarket(card, m) {
     const name = el('p', 'name', c.seller || host(c.url));
     if (url) name.append(icon('arrow-up-right', 12));
     left.append(name);
-    const detail = m.status && url ? host(url) : c.title;
+    const domain = url ? host(url) : null;
+    const sourceName = (c.seller || '').toLowerCase().replace(/^www\./, '');
+    const detail = m.status && domain ? (domain === sourceName ? null : domain) : c.title;
     if (detail) left.append(el('p', 'what', detail));
     row.append(left, el('span', 'amount', c.priceCents != null ? money(c.priceCents, c.currency) : '—'));
     card.append(row);

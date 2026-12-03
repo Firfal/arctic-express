@@ -207,14 +207,19 @@ function ResearchCard({ title, research }: { title: string; research: LiveResear
       {reason ? <p className={styles.researchStep}>{reason}</p> : null}
       {sources.length > 0 ? (
         <ul className={styles.researchSources} aria-label="Cited sources">
-          {sources.map((source, index) => (
-            <li key={`${source.sourceUrl}:${index}`}>
-              <a href={source.sourceUrl} target="_blank" rel="noreferrer">
-                <strong>{source.competitorName} · {formatEuro(source.priceCents)}</strong>
-                <span>{new URL(source.sourceUrl).hostname.replace(/^www\./, "")} ↗</span>
-              </a>
-            </li>
-          ))}
+          {sources.map((source, index) => {
+            const domain = new URL(source.sourceUrl).hostname.replace(/^www\./, "");
+            const showDomain = source.competitorName.toLowerCase().replace(/^www\./, "") !== domain;
+            return (
+              <li key={`${source.sourceUrl}:${index}`}>
+                <a href={source.sourceUrl} target="_blank" rel="noreferrer">
+                  <strong>{source.competitorName} · {formatEuro(source.priceCents)}</strong>
+                  {showDomain ? <span>{domain}</span> : null}
+                  <span aria-hidden="true">↗</span>
+                </a>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </li>
