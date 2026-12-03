@@ -45,10 +45,12 @@ import {
   newProductGuard,
   newState,
   parseQuantity,
+  quotedEuroAmounts,
   reviewSellerText,
   type NegotiationPolicy,
   type NegotiationState,
   type ProductGuard,
+  type SellerOffer,
 } from "./policy";
 import { buildModelMessages, buildSystemPrompt } from "./prompt";
 import {
@@ -131,11 +133,12 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
   const db = (): Db => options.db ?? getDb();
   const tools: readonly ModelToolDefinition[] = NEGOTIATION_TOOLS;
 
-  function stateFor(negotiation: Negotiation, product: Product, hasHistory: boolean): NegotiationState {
+  function stateFor(negotiation: Negotiation, product: Product, history: NegotiationView["messages"]): NegotiationState {
     let state = states.get(negotiation.id);
     if (!state) {
       // Memory lost (server restart) in the middle of a chat: fail closed, no lower price is checked again.
-      state = newState(product.listPriceCents, hasHistory);
+      state = newState(product.listPriceCents, history.length > 0);
+      if (history.some((message) => message.role === "seller")) state.offer = null;
       states.set(negotiation.id, state);
     }
     return state;
@@ -210,6 +213,8 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     state: NegotiationState;
     buyerMessageId: string;
     consent: ReturnType<typeof readBuyerConsent>;
+    buyerAmounts: number[];
+    pendingOffer: Pick<SellerOffer, "unitPriceCents" | "quantity"> | null;
     needsConsent: boolean;
   }
 
@@ -217,29 +222,60 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     return (unitPriceCents) => judgeOffer({ productId: product.id, unitPriceCents }, db());
   }
 
-  function price(ctx: TurnContext, unitPriceCents: unknown, quantity: unknown): "accepted" | "refused" {
-    const guard = guardFor(ctx.product);
-    return checkPrice(ctx.state, policy, guard, Date.now(), unitPriceCents, quantity, judge(ctx.product));
+  function proposePrice(ctx: TurnContext, input: Record<string, unknown>): "accepted" | "refused" {
+    const { state, product } = ctx;
+    const { unitPriceCents } = input;
+    const quantity = parseQuantity(input.quantity, policy);
+    if (typeof unitPriceCents !== "number" || quantity === null) return "refused";
+
+    const standingPrice = state.offer?.unitPriceCents ?? state.listPriceCents;
+    if (unitPriceCents > standingPrice) return "refused";
+    // A counter below a seller discount holds at the standing quote. An
+    // open-ended request can still elicit the next policy-approved offer.
+    if (
+      unitPriceCents < standingPrice &&
+      ctx.buyerAmounts.includes(unitPriceCents) &&
+      (standingPrice < state.listPriceCents || ctx.consent !== null)
+    ) {
+      state.refused.add(unitPriceCents);
+      ctx.needsConsent = true;
+      return "refused";
+    }
+
+    const verdict = checkPrice(state, policy, guardFor(product), Date.now(), unitPriceCents, quantity, judge(product));
+    if (verdict === "accepted" && (!ctx.pendingOffer || unitPriceCents <= ctx.pendingOffer.unitPriceCents)) {
+      ctx.pendingOffer = {
+        unitPriceCents,
+        quantity: input.quantity == null ? null : quantity,
+      };
+    }
+    return verdict;
   }
 
   function closeDeal(ctx: TurnContext, input: Record<string, unknown>): Deal | null {
+    if (Object.keys(input).some((key) => key !== "unitPriceCents" && key !== "quantity")) return null;
     const quantity = parseQuantity(input.quantity, policy);
-    if (quantity === null) return null;
     const unitPriceCents = input.unitPriceCents;
-    if (typeof unitPriceCents !== "number") return null;
-    if (
-      ctx.consent?.unitPriceCents !== unitPriceCents ||
-      ctx.consent.quantity !== quantity ||
-      (ctx.consent.freeShipping && !ctx.state.concessions.includes("free_shipping"))
-    ) {
-      ctx.needsConsent ||= ctx.state.accepted.has(unitPriceCents);
+    if (quantity === null || typeof unitPriceCents !== "number" || !Number.isInteger(unitPriceCents) || unitPriceCents < 100) {
       return null;
     }
-    if (price(ctx, unitPriceCents, quantity) !== "accepted") return null;
+    const offer = ctx.state.offer;
+    if (
+      !offer ||
+      offer.unitPriceCents !== unitPriceCents ||
+      (offer.quantity !== null && offer.quantity !== quantity) ||
+      ctx.consent?.unitPriceCents !== offer.unitPriceCents ||
+      ctx.consent.quantity !== quantity ||
+      (ctx.consent.freeShipping && !offer.concessions.includes("free_shipping"))
+    ) {
+      ctx.needsConsent = true;
+      return null;
+    }
+    if (judge(ctx.product)(offer.unitPriceCents) !== "accepted") return null;
     const stored = insertDeal(db(), ctx.negotiation.id, {
-      unitPriceCents,
-      quantity,
-      concessions: [...ctx.state.concessions],
+      unitPriceCents: offer.unitPriceCents,
+      quantity: offer.quantity ?? ctx.consent.quantity,
+      concessions: offer.concessions,
     }, ctx.buyerMessageId);
     return stored ? getDeal(db(), ctx.negotiation.id, ctx.product.id) : null;
   }
@@ -286,7 +322,7 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     switch (call.name) {
       case "propose_price":
         if (!input) return { content: JSON.stringify(refused) };
-        return verdict(price(ctx, input.unitPriceCents, input.quantity));
+        return verdict(proposePrice(ctx, input));
       case "offer_concession":
         if (!input) return { content: JSON.stringify(refused) };
         return verdict(grantConcession(ctx.state, input.kind));
@@ -301,12 +337,40 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     }
   }
 
-  function fallbackText(state: NegotiationState): string {
-    return `My offer stands at ${formatEuros(state.lowestAcceptedCents)} per unit. Shall we go ahead?`;
+  function offerText(offer: SellerOffer): string {
+    const quantity = offer.quantity === null ? "" : ` for ${offer.quantity} ${offer.quantity === 1 ? "unit" : "units"}`;
+    const concessions = offer.concessions.map((kind) => ({
+      free_shipping: "free shipping",
+      bundle: "a bundle option",
+      second_item: "the option to add a second item at this price",
+    })[kind]);
+    const extras = concessions.length > 0 ? ` with ${concessions.join(" and ")}` : "";
+    return `My offer stands at ${formatEuros(offer.unitPriceCents)} per unit${quantity}${extras}.`;
+  }
+
+  function finishOffer(ctx: TurnContext, reply?: string): { text: string; offer: SellerOffer } {
+    const previous = ctx.state.offer;
+    const offer = {
+      ...(ctx.pendingOffer ?? previous ?? { unitPriceCents: ctx.state.listPriceCents, quantity: null }),
+      concessions: [...ctx.state.concessions],
+    };
+    if (ctx.needsConsent) {
+      return { text: `${offerText(offer)} ${CONFIRMATION_REQUEST}`, offer };
+    }
+    if (!reply) return { text: `${offerText(offer)} Shall we go ahead?`, offer };
+    const newTerms = !previous || offer.unitPriceCents !== previous.unitPriceCents ||
+      offer.quantity !== previous.quantity || offer.concessions.length !== previous.concessions.length;
+    const quotedTerms = offer.quantity === null && quotedEuroAmounts(reply).includes(offer.unitPriceCents) &&
+      (offer.concessions.length === 0 ||
+        (offer.concessions.length === 1 && offer.concessions[0] === "free_shipping" && /\bfree shipping\b/i.test(reply)));
+    return { text: newTerms && !quotedTerms ? `${reply} ${offerText(offer)}` : reply, offer };
   }
 
   /** The seller's answer to the last buyer message: model loop, bounded. */
-  async function runTurn(ctx: TurnContext, model: ModelClient): Promise<{ text: string; deal?: Deal }> {
+  async function runTurn(
+    ctx: TurnContext,
+    model: ModelClient,
+  ): Promise<{ text: string; offer?: SellerOffer; deal?: Deal }> {
     const { state } = ctx;
     state.loweredThisTurn = false;
     const system = buildSystemPrompt(ctx.product);
@@ -351,14 +415,14 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       }
 
       const review = reviewSellerText(reply.text, state);
-      if (review.ok) return { text: ctx.needsConsent ? CONFIRMATION_REQUEST : review.text };
+      if (review.ok) return finishOffer(ctx, review.text);
       messages.push({ role: "assistant", reply });
       messages.push({
         role: "user",
         text: `<server_state>\nYour last reply was not sent to the buyer. ${review.reason} Write the reply again.\n</server_state>`,
       });
     }
-    return { text: ctx.needsConsent ? CONFIRMATION_REQUEST : fallbackText(state) };
+    return finishOffer(ctx);
   }
 
   /** A message after the deal: no model, no renegotiation. */
@@ -435,11 +499,21 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
 
       // Before anything is stored: without a model the route fails with a clear error and no half turn.
       const model = options.getModel();
-      const state = stateFor(negotiation, product, view.messages.length > 0);
+      const state = stateFor(negotiation, product, view.messages);
       const buyerMessageId = storedId || insertMessage(db(), negotiationId, { role: "buyer", text, clientMessageId });
-      const consent = readBuyerConsent(storedId ? lastMessage!.text : text);
-      const outcome = await runTurn({ negotiation, product, state, buyerMessageId, consent, needsConsent: false }, model);
+      const buyerText = storedId ? lastMessage!.text : text;
+      const outcome = await runTurn({
+        negotiation,
+        product,
+        state,
+        buyerMessageId,
+        consent: readBuyerConsent(buyerText),
+        buyerAmounts: quotedEuroAmounts(buyerText),
+        pendingOffer: null,
+        needsConsent: false,
+      }, model);
       insertMessage(db(), negotiationId, { role: "seller", text: outcome.text });
+      if (outcome.offer) state.offer = outcome.offer;
       if (outcome.deal) await attachCheckout(negotiationId, outcome.deal);
       return loadView(db(), negotiationId)!;
     });
