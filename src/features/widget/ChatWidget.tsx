@@ -36,7 +36,8 @@ export interface AgentTurn {
   reply: string;
   offer: { id: string; priceCents: number; quantity: number; status: string } | null;
   market: { competitors: unknown[] } | null;
-  checkout: { url: string; priceCents: number | null } | null;
+  /** `url` is null while the store has agreed but the payment link does not exist yet. */
+  checkout: { url: string | null; priceCents: number | null } | null;
   payment: { status: string };
 }
 export interface NegotiationChatApi {

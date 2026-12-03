@@ -84,8 +84,18 @@ function inferOffer(text, product, brief) {
     if (cents && cents < list && cents * 2 > list && !competitor.has(cents)) prices.push(cents);
   }
   if (!prices.length) return null;
-  const q = /\b(?:for|x|×)\s?(\d{1,3})\b(?!\s?(?:€|eur|days?|hours?|%))|\b(\d{1,3})\s?(?:units?|pieces?|pcs|items?)\b/i.exec(text);
-  const quantity = q ? Math.max(1, parseInt(q[1] || q[2], 10)) : 1;
+  // Quantity: "for 2", "for the 2 parkas", "2 units", "2 parkas" (the product's own noun).
+  const noun = (product.name || '').trim().split(/\s+/).pop().replace(/[^\p{L}]/gu, '');
+  const patterns = [
+    /\b(?:for|x|×)\s?(?:the |all |your |both )?(\d{1,3})\b(?!\s?(?:€|eur|days?|hours?|%|[.,]\d))/i,
+    /\b(\d{1,3})\s?(?:units?|pieces?|pcs|items?)\b/i
+  ];
+  if (noun.length > 2) patterns.push(new RegExp(`\\b(\\d{1,3})\\s+(?:[\\p{L}-]+\\s+){0,3}${noun}(?:s|es)?\\b`, 'iu'));
+  let quantity = null;
+  for (const re of patterns) {
+    const q = re.exec(text);
+    if (q) { quantity = Math.max(1, parseInt(q[1], 10)); break; }
+  }
   return { unitPriceCents: Math.min(...prices), quantity };
 }
 
@@ -132,6 +142,9 @@ function toEvents(view) {
   });
   let dealShown = false;
   let askedMarket = false;
+  let standingPrice = null;
+  let standingQuantity = 1;
+  let standingOfferQuantity = null;
   let linkShown = false;
 
   for (const msg of messages) {
@@ -167,7 +180,16 @@ function toEvents(view) {
       }
       events.push(ev);
       const inferred = msg.role === 'seller' && !deal && inferOffer(msg.text, product, m.brief);
+      // A quantity, once named, holds until the seller names another. The seller repeating
+      // its standing price is not a new offer: the card already on screen stays the live one.
       if (inferred) {
+        inferred.quantity = inferred.quantity || standingQuantity;
+        standingQuantity = inferred.quantity;
+      }
+      const repeat = inferred && inferred.unitPriceCents === standingPrice && inferred.quantity === standingOfferQuantity;
+      if (inferred && !repeat) {
+        standingPrice = inferred.unitPriceCents;
+        standingOfferQuantity = inferred.quantity;
         events.push({
           id: `offer:${msg.id}`, type: 'offer',
           offer: {

@@ -68,11 +68,28 @@ export function BuyerAgentConsole({ productName, listPriceCents }: { productName
       });
       await pause(700);
       let bid = Math.round((listPriceCents * 0.72) / 100) * 100;
+      // The seller's standing price. A turn without a new offer means it did not move.
+      let ask: number | null = null;
+      let offerId: string | undefined;
       for (let round = 0; round < 6 && !turn.checkout; round++) {
-        const ask = turn.offer?.status === "proposed" ? turn.offer.priceCents : null;
+        const previousAsk: number | null = ask;
+        if (turn.offer?.status === "proposed") {
+          ask = turn.offer.priceCents;
+          offerId = turn.offer.id;
+        }
         if (ask !== null && ask <= budget) {
           log("think", `· ${eur(ask)} is within budget: accept`);
-          turn = await tool("acceptOffer", { offerId: turn.offer?.id });
+          turn = await tool("acceptOffer", { offerId });
+          break;
+        }
+        // Already bidding the whole budget and the seller holds: repeating the bid changes nothing.
+        if (round > 0 && bid >= budget && ask === previousAsk) {
+          if (ask !== null && ask <= budget * 1.02) {
+            log("think", `· the seller holds at ${eur(ask)}, within 2% of the budget: accept`);
+            turn = await tool("acceptOffer", { offerId });
+          } else {
+            log("think", `· the seller holds${ask !== null ? ` at ${eur(ask)}` : ""}: stop bidding`);
+          }
           break;
         }
         if (round > 0) bid = Math.min(budget, Math.round((bid + (ask ?? budget)) / 200) * 100);
@@ -81,7 +98,10 @@ export function BuyerAgentConsole({ productName, listPriceCents }: { productName
         await pause(600);
       }
       if (turn.checkout) {
-        log("ok", `✓ deal${turn.checkout.priceCents ? ` at ${eur(turn.checkout.priceCents)} total` : ""}. Checkout link handed to my user.`);
+        log(
+          "ok",
+          `✓ deal${turn.checkout.priceCents ? ` at ${eur(turn.checkout.priceCents)} total` : ""}. ${turn.checkout.url ? "Checkout link handed to my user." : "The store is preparing the payment link."}`,
+        );
         setStatus("deal");
         chat.on("payment", (event) => {
           if (event.status === "paid") log("ok", "✓ payment confirmed by the store");
