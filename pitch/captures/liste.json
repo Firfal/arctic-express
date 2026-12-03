@@ -1,0 +1,10 @@
+{
+  "_lisezmoi": "Liste unique des captures. Ajouter une entrée puis : npm run captures [-- id]. ancres : textes visibles de la page, la caméra du deck se cale dessus. ecran_seul : l'écran visible au lieu de la page entière. mobile : 390 × 844. locale : capture sur l'application lancée en local (base_locale), seule autorisée à recevoir une saisie (actions) ou une réinitialisation. Jamais de clic : une capture ne doit rien écrire dans l'application.",
+  "base": "https://app.example.com",
+  "base_locale": "http://localhost:3000",
+  "reglages": { "langue": "fr-FR", "theme": "light", "masquer": ".appbar,header", "localStorage": { "theme": "light" } },
+  "captures": [
+    { "id": "exemple", "url": "/demo", "ancres": { "titre": "Texte visible sur la page" } },
+    { "id": "exemple-mobile", "url": "/demo/mobile", "mobile": true, "ecran_seul": true }
+  ]
+}

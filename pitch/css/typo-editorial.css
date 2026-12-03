@@ -1,0 +1,14 @@
+/* Système « Éditorial » : serif optique à grand œil pour les titres et les chiffres, grotesque nette pour le texte,
+   mono pour les repères. Pour un sujet sérieux qui doit inspirer confiance (institution, impact, juridique, données).
+   Fraunces : axe opsz poussé à 144 pour les grandes tailles (contraste fin), SOFT à 0 (net), titres en 400 : la taille fait l'autorité. */
+:root {
+  --police-titre: "Fraunces", Georgia, serif;
+  --police-texte: "Schibsted Grotesk", "Helvetica Neue", sans-serif;
+  --police-chiffre: "Fraunces", Georgia, serif;
+  --police-mono: "JetBrains Mono", ui-monospace, monospace;
+  --titre-graisse: 400; --titre-approche: -.025em; --titre-interligne: 1; --titre-style: normal; --titre-casse: none;
+  --titre-reglages: "opsz" 144, "SOFT" 0; --titre-taille: 76px;
+  --em-police: "Fraunces", Georgia, serif; --em-style: normal; --em-graisse: 300; --em-reglages: "opsz" 144, "SOFT" 100;
+  --chiffre-graisse: 300; --chiffre-approche: -.04em; --chiffre-reglages: "opsz" 144, "SOFT" 0; --chiffre-variante: lining-nums tabular-nums;
+  --texte-graisse: 400; --texte-approche: -.005em; --texte-interligne: 1.34; --texte-reglages: normal;
+}

@@ -1,0 +1,14 @@
+/* Système « Serif fine et mono » : Instrument Serif en grand, toujours en 400 (une seule graisse : la taille et l'italique
+   font la hiérarchie), Satoshi pour le texte, DM Mono pour les chiffres et repères (lecture technique, colonnes justes).
+   Pour l'IA, la recherche, un produit premium ou technique qui veut une voix calme. */
+:root {
+  --police-titre: "Instrument Serif", Georgia, serif;
+  --police-texte: "Satoshi", "Helvetica Neue", sans-serif;
+  --police-chiffre: "DM Mono", ui-monospace, monospace;
+  --police-mono: "DM Mono", ui-monospace, monospace;
+  --titre-graisse: 400; --titre-approche: -.02em; --titre-interligne: .98; --titre-style: normal; --titre-casse: none;
+  --titre-reglages: normal; --titre-taille: 80px;
+  --em-police: "Instrument Serif", Georgia, serif; --em-style: normal; --em-graisse: 400; --em-reglages: normal;
+  --chiffre-graisse: 400; --chiffre-approche: -.06em; --chiffre-reglages: normal; --chiffre-variante: tabular-nums slashed-zero;
+  --texte-graisse: 500; --texte-approche: -.005em; --texte-interligne: 1.32; --texte-reglages: normal;
+}

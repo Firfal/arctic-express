@@ -1,0 +1,75 @@
+/* =====================================================================
+   JETONS DU PROJET : couleurs du produit + système typographique.
+   Couleurs : les reprendre du produit (marque/inventaire.json : globals.css,
+   tailwind.config, colorsets Xcode, Theme.swift, variables Figma), en OKLCH
+   ou en hex, et citer la source de CHAQUE jeton (commentaire « source: <fichier> »).
+   check_deck.py refuse une couleur affichée qui n'est pas un jeton ;
+   couleur.py jetons css/jetons.css vérifie contrastes WCAG + APCA et voile
+   de projecteur. Les sources « EXEMPLE » font échouer npm run verifier.
+   Typographie : un système choisi pour CE deck (voir
+   references/typography.md du skill), jamais la police par défaut.
+   Les polices sont téléchargées en local par `npm run polices` dans
+   css/polices.css. Pour comparer plusieurs systèmes : css/typo-<nom>.css
+   et index.html?typo=<nom>, puis `npm run planche-typo`.
+   ===================================================================== */
+@import url("polices.css");
+
+:root {
+  /* --- Couleurs : fond presque noir, une seule teinte froide (le bleu du produit). --- */
+  --ink: #f7f8f8;          /* source: demo-store/assets/site.css --white #ffffff, à peine abaissé pour un fond noir */
+  --muted: #b4b8c1;        /* source: demo-store/assets/site.css --line #dcdcda, refroidi vers la teinte de l'accent et assombri (texte secondaire) */
+  --card: #101113;         /* source: demo-store/assets/site.css --ink #141414 (surface des cadres) */
+  --stroke: #2a2c32;       /* source: demo-store/assets/site.css --ink #141414, éclairci (filets d'un pixel) */
+  --accent: #7fb0ff;       /* source: bleu de l'admin du produit #0066cc (bouton « Run now », pastille « AI agent », relevé sur la capture /admin/report), même teinte éclaircie pour un fond noir */
+  --accent-2: #7fb0ff;     /* source: même bleu #0066cc du produit, éclairci (l'accent en texte) */
+  --soft: #cfe1ff;         /* source: même bleu #0066cc du produit, pâle */
+  --bg-solid: #08090a;     /* source: demo-store/assets/site.css --ink #141414, descendu vers le noir (direction demandée par le propriétaire) */
+  --bg: var(--bg-solid);
+  --fond-moment: var(--bg-solid); /* source: même fond ; aucun aplat de couleur, la retenue fait partie de la direction */
+  --stage-bg: var(--bg-solid);
+  --radius-card: 14px;
+  --radius-screen: 14px;
+  --ombre: none;
+
+  /* --- Typographie : quatre rôles + la police de l'interface du produit. ---
+     Le moteur et diapos.css ne contiennent aucune police ni réglage en dur : tout passe par ces jetons.
+     EXEMPLE (deck « Relais ») : système « Grotesque expressive ». À remplacer par le système choisi pour CE deck
+     (references/typographie.md) ; comparer les candidats avec css/typo-*.css et npm run planche-typo. */
+  --police-titre: "Hanken Grotesk", "Helvetica Neue", sans-serif;   /* titres, phrase de fin, nom de marque */
+  --police-texte: "Hanken Grotesk", "Helvetica Neue", sans-serif;        /* légendes, surtitres, demande */
+  --police-chiffre: var(--police-titre);                                 /* grands chiffres */
+  --police-mono: "DM Mono", ui-monospace, monospace;                     /* folio, puces, sources, identifiants */
+  --police-produit: "Hanken Grotesk", system-ui, sans-serif;            /* police de l'INTERFACE du produit (écrans recréés) */
+
+  /* Titres */
+  --titre-graisse: 600;
+  --titre-approche: -.035em;       /* plus serré quand c'est plus grand */
+  --titre-interligne: 1;
+  --titre-style: normal;
+  --titre-casse: none;
+  --titre-reglages: normal;   /* font-variation-settings */
+  --titre-taille: 44px;            /* titre d'action (64-96 px) */
+  /* Échelle du deck (6 tailles hors mentions, rapport ≈ 1,5) : 36 légende · 48 appui · 88 titre · 132 phrase héros ·
+     200 chiffre héros · 300 chiffre de l'accroche. Mentions et sources : 28. Ne pas en ajouter une septième. */
+  --appui-taille: 44px;
+  --heros-taille: 128px;           /* phrase héros (120-200 px) : fin, révélation, colonne héros */
+  --chiffre-taille: 200px;         /* chiffre héros d'une diapo produit (200-360 px) : ≥ 2,25 × la légende (36 px) */
+
+  /* Mot mis en valeur dans un titre (<em>) : une seconde voix */
+  --em-police: var(--police-titre);
+  --em-style: normal;
+  --em-graisse: 600;
+  --em-reglages: normal;
+
+  /* Chiffres */
+  --chiffre-graisse: 600;
+  --chiffre-approche: -.045em;
+  --chiffre-reglages: normal;
+  --chiffre-variante: lining-nums tabular-nums;
+
+  /* Texte */
+  --texte-graisse: 400;
+  --texte-approche: -.012em;
+  --texte-interligne: 1.3;
+  --texte-reglages: normal;
+}

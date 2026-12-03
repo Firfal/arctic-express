@@ -1,0 +1,14 @@
+/* Système « Grotesque expressive » : Bricolage Grotesque serrée (wdth 80) et grasse pour les titres et chiffres,
+   Hanken Grotesk pour le texte, DM Mono pour les repères. Pour une startup qui veut de l'énergie sans cri
+   (produit grand public, outil d'équipe, marketplace). Contraste de graisse fort : 760 contre 400. */
+:root {
+  --police-titre: "Bricolage Grotesque", "Helvetica Neue", sans-serif;
+  --police-texte: "Hanken Grotesk", "Helvetica Neue", sans-serif;
+  --police-chiffre: "Bricolage Grotesque", "Helvetica Neue", sans-serif;
+  --police-mono: "DM Mono", ui-monospace, monospace;
+  --titre-graisse: 740; --titre-approche: -.022em; --titre-interligne: .96; --titre-style: normal; --titre-casse: none;
+  --titre-reglages: "opsz" 96, "wdth" 80; --titre-taille: 74px;
+  --em-police: "Bricolage Grotesque", sans-serif; --em-style: normal; --em-graisse: 320; --em-reglages: "opsz" 96, "wdth" 100;
+  --chiffre-graisse: 800; --chiffre-approche: -.035em; --chiffre-reglages: "opsz" 96, "wdth" 75; --chiffre-variante: lining-nums tabular-nums;
+  --texte-graisse: 400; --texte-approche: -.01em; --texte-interligne: 1.3; --texte-reglages: normal;
+}

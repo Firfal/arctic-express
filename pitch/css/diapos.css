@@ -1,0 +1,142 @@
+/* =====================================================================
+   MISE EN PAGE DES TYPES DE DIAPO (coordonnées de scène 1920 × 1080).
+   Grille : marge gauche 200 px (la ligne de progression est à 96 px),
+   texte à gauche (560 px), objet à droite (x ≈ 820). À ajuster par projet,
+   mais garder les tailles de projection (references/typography.md) :
+   phrase héros 120-200 px, chiffre héros 200-360, titre d'action 64-96,
+   légende 32-36, mentions et sources 28 au plus petit. La phrase héros fait
+   au moins 2,25 fois le texte d'appui : c'est elle qu'on lit en 3 s.
+   ===================================================================== */
+
+/* === RÔLES TYPOGRAPHIQUES (valeurs dans jetons.css) === */
+.titre, .fin .ligne1, .fin .ligne2, .marque .logo span, .chiffres .titre {
+  font-family: var(--police-titre); font-weight: var(--titre-graisse); letter-spacing: var(--titre-approche);
+  line-height: var(--titre-interligne); font-style: var(--titre-style); text-transform: var(--titre-casse);
+  font-variation-settings: var(--titre-reglages); font-kerning: normal; font-optical-sizing: auto;
+}
+.titre em, .fin .ligne1 em, .fin .ligne2 em, .marque .logo em { font-family: var(--em-police); font-style: var(--em-style); font-weight: var(--em-graisse); font-variation-settings: var(--em-reglages); }
+.chiffre { font-family: var(--police-chiffre); font-weight: var(--chiffre-graisse); letter-spacing: var(--chiffre-approche); font-variation-settings: var(--chiffre-reglages); font-variant-numeric: var(--chiffre-variante); font-optical-sizing: auto; }
+.legende, .surtitre, .demande, .marque p, .pied, .colonne .legende { font-family: var(--police-texte); font-weight: var(--texte-graisse); letter-spacing: var(--texte-approche); font-variation-settings: var(--texte-reglages); }
+.folio, .puce b, .demo, .source, .adresse, .fil-id { font-family: var(--police-mono); letter-spacing: 0; }
+
+/* === COMMUN === */
+/* Logo : le vrai fichier de marque/logo/ (MARQUE.logo). En coin seulement si la diapo le demande (avecCoin) ou si le deck
+   est lu sans orateur (MARQUE.logoPartout) : ouverture et fin suffisent, le produit porte déjà la marque. */
+.logo-img { display: block; height: 1em; width: auto; }
+.coin { position: absolute; left: 200px; top: 60px; display: flex; align-items: center; gap: 14px; font-family: var(--police-titre); font-size: 28px; font-weight: var(--titre-graisse); letter-spacing: -.01em; }
+.coin .logo-img, .coin svg { height: 40px; width: auto; }
+/* Folio : sur le PDF (impression) ; à l'écran seulement avec MARQUE.folio (deck lu sans orateur). */
+.folio { position: absolute; right: 100px; top: 70px; font-size: 28px; color: var(--muted); font-variant-numeric: tabular-nums; display: none; }
+html.avec-folio .folio { display: block; }
+.fil ~ .slide .folio, .deck-stage:has(.fil) .folio { display: none; }
+
+/* === PRODUIT (type par défaut) === */
+.texte { position: absolute; left: 200px; top: 150px; width: 580px; }
+.titre { margin: 0; font-size: var(--titre-taille); text-wrap: balance; margin-left: -.04em; }
+.puce { display: inline-flex; align-items: center; gap: 12px; margin-top: 30px; height: 56px; padding: 0 22px 0 8px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke); font-size: 36px; font-weight: 500; white-space: nowrap; }
+.puce b { display: inline-grid; place-items: center; height: 38px; padding: 0 14px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 28px; font-weight: 500; }
+/* Le chiffre héros : 200 px (200-360), sa conclusion dessous en légende (36 px), sa source en mention (28 px). */
+.chiffre-wrap { position: absolute; left: 200px; top: 500px; width: 600px; height: 210px; }
+.legende-wrap { position: absolute; left: 200px; top: 740px; width: 560px; }
+.chiffre { position: absolute; left: 0; top: 0; display: block; font-size: var(--chiffre-taille, 200px); line-height: .95; white-space: nowrap; margin-left: -.05em; }
+.legende { position: absolute; left: 0; top: 0; margin: 0; font-size: 36px; line-height: var(--texte-interligne); color: var(--muted); width: 560px; text-wrap: pretty; }
+
+/* Fenêtre d'ordinateur : capture 1440 px (ou écran HTML 1440 × 900) réduite à 1000 × 625, caméra à l'intérieur. */
+.fenetre { position: absolute; left: 0; top: 0; width: 1000px; height: 625px; border-radius: var(--radius-screen); background: var(--card); box-shadow: var(--ombre), inset 0 0 0 1px var(--stroke); overflow: hidden; transform-origin: 0 0; }
+.fenetre .ecran { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0; overflow: hidden; }
+.fenetre .calque, .telephone .calque { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: block; }
+.fenetre img.calque { width: 1440px; }
+.fenetre .ecran-html { width: 1440px; min-height: 900px; background: var(--bg-solid); }
+.fenetre::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); pointer-events: none; z-index: 3; }
+
+/* Téléphone : capture mobile 390 × 844 (ou écran HTML de la même taille). */
+.telephone { position: absolute; left: 0; top: 0; width: 404px; height: 864px; border-radius: 64px; background: var(--ink); padding: 12px; box-sizing: border-box; box-shadow: 0 40px 90px -24px rgba(0, 0, 0, .35); transform-origin: 0 0; }
+.telephone .ecran { position: relative; width: 380px; height: 840px; border-radius: 52px; overflow: hidden; background: var(--bg-solid); }
+.telephone .ecran .zoom { position: absolute; left: -4px; top: 0; width: 390px; height: 844px; transform: scale(.9953); transform-origin: 50% 0; }
+.telephone img.calque, .telephone .ecran-html { width: 390px; }
+.telephone .ecran-html { min-height: 844px; }
+
+/* Mention de démonstration (pastille pointillée) : toujours sous un écran qui montre des données. */
+.demo { position: absolute; display: inline-flex; align-items: center; gap: 12px; height: 44px; padding: 0 18px; border-radius: 999px; font-size: 28px; color: var(--muted); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--muted) 35%, transparent); white-space: nowrap; background: rgba(255, 255, 255, .5); }
+.demo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .7; }
+
+/* Parcours du produit : repère commun aux diapos de démonstration. */
+.parcours { position: absolute; left: 820px; top: 868px; width: 1000px; height: 56px; display: grid; align-items: center; }
+.parcours span { position: relative; z-index: 1; text-align: center; font-size: 28px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.parcours span.actif { color: #fff; }
+.parcours .ligne { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--stroke); }
+.parcours .curseur { position: absolute; left: 0; top: 0; height: 56px; border-radius: 999px; background: var(--accent); }
+
+/* === ACCROCHE : un chiffre qui se construit, puis la marque === */
+.accroche .surtitre { position: absolute; left: 200px; right: 120px; top: 226px; text-align: center; font-size: var(--appui-taille); color: var(--muted); letter-spacing: -.015em; }
+.accroche .surtitre .ch { opacity: 0; }
+.accroche.active .surtitre .ch { animation: fondu .01s steps(1) calc(.3s + var(--i) * 26ms) both; }
+.accroche .chiffre-wrap { left: 200px; right: 120px; width: auto; top: 316px; height: 300px; }
+.accroche .chiffre { left: 0; right: 0; text-align: center; font-size: 300px; margin-left: 0; }
+/* Le chiffre de l'accroche est l'objet héros : il atterrit (échelle .96, ressort léger), sans chute de 90 px. */
+.accroche.active .chiffre-wrap { animation: atterrit 1100ms var(--atterrit) 1.5s both; }
+.accroche .legende-wrap { left: 200px; right: 120px; width: auto; top: 676px; }
+.accroche .legende { position: static; width: auto; text-align: center; font-size: var(--appui-taille); color: var(--ink); }
+.accroche .source { position: absolute; left: 200px; right: 120px; top: 950px; text-align: center; font-size: 28px; color: var(--muted); }
+.accroche .groupe, .accroche .marque { position: absolute; inset: 0; }
+.marque { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding-left: 80px; }
+.marque .logo { display: flex; align-items: center; gap: 32px; font-size: var(--heros-taille); }
+.marque .logo .logo-img, .marque .logo svg { height: 160px; width: auto; }
+.marque .logo.logo-seul span { display: none; } /* MARQUE.logoTexte : le fichier contient déjà le nom (logotype) */
+.marque p { margin: 0; font-size: var(--appui-taille); color: var(--muted); letter-spacing: -.015em; }
+
+/* === CHIFFRES : trois colonnes (marché, modèle, traction) === */
+.chiffres .titre { position: absolute; left: 200px; top: 150px; width: 1500px; font-size: var(--titre-taille); }
+.colonnes { position: absolute; left: 200px; right: 100px; top: 400px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.colonne { position: relative; background: var(--card); border-radius: var(--radius-card); box-shadow: inset 0 0 0 1px var(--stroke); padding: 46px 42px 50px; min-height: 330px; box-sizing: border-box; }
+.colonne:first-child { background: var(--ink); color: #fff; box-shadow: var(--ombre); }
+.colonne:first-child .legende { color: rgba(255, 255, 255, .72); }
+.colonne:first-child .chiffre { color: var(--soft); } /* sur fond sombre, l'accent pâle (APCA) */
+.colonne .chiffre { position: static; font-size: var(--heros-taille); }
+.colonne:not(:first-child) .chiffre { font-size: var(--titre-taille); } /* une colonne héros, les autres en retrait : jamais trois chiffres de même poids */
+.colonne .legende { position: static; margin-top: 22px; font-size: 36px; width: auto; }
+.pied { position: absolute; left: 200px; top: 880px; display: flex; align-items: center; gap: 14px; font-size: 28px; color: var(--muted); }
+.pied::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--accent-2); }
+
+/* === FIN : deux lignes, la seconde soulignée par l'accent, la demande, la signature === */
+.fin .ligne1, .fin .ligne2 { position: absolute; left: 200px; width: 1560px; margin: 0 0 0 -.04em; font-size: var(--heros-taille); line-height: 1.02; }
+.fin .ligne1 { top: 260px; }
+.fin .ligne2 { top: 410px; }
+.fin .ligne2 em { position: relative; isolation: isolate; }
+.fin .ligne2 em::after { content: ""; position: absolute; left: -4px; right: -4px; top: 62%; bottom: 6%; z-index: -1; background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 6px; transform-origin: 0 50%; }
+.fin.active .ligne2 em::after { animation: trait .7s var(--in-out) 1.5s both; }
+@keyframes trait { from { transform: scaleX(0); } to { transform: none; } }
+.fin .demande { position: absolute; left: 200px; top: 660px; margin: 0; font-size: var(--appui-taille); color: var(--muted); }
+.fin .signature { position: absolute; left: 200px; top: 890px; display: flex; align-items: center; gap: 18px; font-family: var(--police-titre); font-size: var(--appui-taille); font-weight: var(--titre-graisse); }
+.fin .signature .logo-img, .fin .signature svg { height: 56px; width: auto; }
+.fin .adresse { position: absolute; right: 100px; top: 904px; font-size: 28px; color: var(--muted); }
+
+/* === LIBRE : la diapo pose ses propres éléments dans .libre (coordonnées de scène) === */
+.libre { position: absolute; inset: 0; }
+.libre > .titre, .slide.libre > .titre { position: absolute; left: 200px; top: 176px; width: 1500px; }
+
+/* === RÉVÉLATION (le moment waouh, un par deck) : contexte → indice → révélation ===
+   0 · contexte : une phrase seule, rien ne bouge.  1 · indice : un détail du produit en très gros plan, révélé par un
+   masque.  2 · révélation : la caméra recule (1,2 s, --in-out), l'écran se pose à sa place, la phrase héros se dépose,
+   puis immobilité. Tout est piloté par moteur.js ; l'état de repos est l'état final. */
+.revelation .rv-ligne { position: absolute; left: 200px; top: 380px; width: 1400px; margin: 0; font-family: var(--police-titre); font-weight: var(--titre-graisse); letter-spacing: var(--titre-approche); line-height: var(--titre-interligne); font-variation-settings: var(--titre-reglages); font-size: var(--heros-taille); text-wrap: balance; }
+.revelation .rv-cadre { position: absolute; left: 0; top: 0; width: 1000px; height: 625px; border-radius: var(--radius-screen); overflow: hidden; background: var(--card); box-shadow: var(--ombre), inset 0 0 0 1px var(--stroke); transform-origin: 0 0; }
+.revelation .rv-cadre .ecran { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0; transform: scale(.69444); overflow: hidden; }
+.revelation .rv-cadre .calque { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: block; }
+.revelation .rv-cadre img.calque { width: 1440px; }
+.revelation .rv-nom { position: absolute; left: 200px; top: 110px; width: 1520px; margin: 0; font-family: var(--police-titre); font-weight: var(--titre-graisse); letter-spacing: var(--titre-approche); line-height: var(--titre-interligne); font-variation-settings: var(--titre-reglages); font-size: var(--heros-taille); text-wrap: balance; }
+.revelation .rv-legende { position: absolute; left: 200px; top: 440px; width: 600px; margin: 0; font-size: 36px; color: var(--muted); line-height: var(--texte-interligne); }
+.revelation .rv-cadre .ecran-html, .contraste .cx-couche .ecran-html { width: 1440px; min-height: 900px; background: var(--bg-solid); }
+
+/* === CONTRASTE (avant → après dans le même cadre) : l'écran « après » balaie l'écran « avant » par un masque,
+   le chiffre change, rien d'autre ne bouge. On le lit en 3 s sans le son. */
+.contraste .cx-cadre { position: absolute; left: 820px; top: 150px; width: 1000px; height: 625px; border-radius: var(--radius-screen); overflow: hidden; background: var(--card); box-shadow: var(--ombre), inset 0 0 0 1px var(--stroke); }
+.contraste .cx-couche { position: absolute; inset: 0; background: var(--card); isolation: isolate; }
+.contraste .cx-apres { z-index: 1; }
+.contraste .cx-couche .ecran { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0; transform: scale(.69444); overflow: hidden; }
+.contraste .cx-couche .calque { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: block; }
+.contraste .cx-couche img.calque { width: 1440px; }
+.contraste .cx-apres { clip-path: inset(0 0 0 0); }
+.contraste .cx-trait { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 3px; margin-left: -1.5px; background: var(--accent); opacity: 0; }
+.contraste .cx-etiq { position: absolute; left: 24px; bottom: 24px; z-index: 2; height: 44px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke); font-family: var(--police-texte); font-size: 36px; font-weight: 500; }
+.contraste .cx-apres .cx-etiq { background: var(--ink); color: var(--bg-solid); }
