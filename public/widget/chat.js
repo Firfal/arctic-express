@@ -265,6 +265,7 @@ function syncPayment() {
   if (url) { pay.href = url; pay.target = '_blank'; pay.rel = 'noopener'; } else pay.setAttribute('disabled', '');
   const wait = el('div', `pay-wait${status === 'failed' ? ' failed' : ''}`);
   if (status === 'failed') wait.append('The payment did not go through.');
+  else if (!url) wait.append('Your price is agreed. The payment link is being prepared…');
   else { const spinner = icon('loader-circle', 16); spinner.classList.add('spin'); wait.append(spinner, 'Awaiting payment confirmation…'); }
   const secured = el('p', 'secured');
   if (mock) secured.textContent = 'Mock checkout · no real payment';
@@ -625,8 +626,11 @@ $('composer').onsubmit = (e) => {
 
 // ---- agent API (called by widget.js on the store page) -----------------------
 // An agent that speaks first opens the negotiation as an agent (buyerKind, channel).
-const reveal = () => {
+const asAgent = () => {
   if (!state.started) Object.assign(state.ctx, { buyerKind: 'agent', channel: 'webmcp', buyerLabel: state.ctx.buyerLabel || 'Buyer agent' });
+};
+const reveal = () => {
+  asAgent();
   if (!state.open && state.cfg.openOnAgent !== false) setOpen(true);
   showTab('chat');
 };
@@ -634,7 +638,8 @@ const rpc = {
   open: () => setOpen(true),
   close: () => setOpen(false),
   toggle: () => setOpen(!state.open),
-  getProduct: async () => { await start(); return state.product; },
+  // Reading the product opens the negotiation, so it must already count as the agent's.
+  getProduct: async () => { asAgent(); await start(); return state.product; },
   startNegotiation: async () => { reveal(); await start(); return snapshot(); },
   sendMessage: (p) => {
     if (!p || !p.text) throw new Error('text is required');

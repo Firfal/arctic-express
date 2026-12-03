@@ -89,6 +89,8 @@ function inferOffer(text, product, brief) {
   return { unitPriceCents: Math.min(...prices), quantity };
 }
 
+const ASKS_MARKET = /competitor|compar|cheaper|elsewhere|other (?:store|shop|site|seller)s?|market price/i;
+
 function marketEvent(id, all) {
   // One row per seller and price: a brief can list the same offer more than once.
   const seenRows = new Set();
@@ -129,6 +131,7 @@ function toEvents(view) {
     }
   });
   let dealShown = false;
+  let askedMarket = false;
   let linkShown = false;
 
   for (const msg of messages) {
@@ -176,7 +179,9 @@ function toEvents(view) {
       }
       // Until evidence arrives as data: when the seller names a competitor from
       // the Keenable brief, show the brief's prices and source links once.
-      if (msg.role === 'seller' && m.brief && !m.briefShown && mentionsCompetitor(msg.text, m.brief)) {
+      // Same when the buyer asked about the market in the message being answered.
+      if (msg.role === 'buyer') askedMarket = ASKS_MARKET.test(msg.text);
+      if (msg.role === 'seller' && m.brief && !m.briefShown && (askedMarket || mentionsCompetitor(msg.text, m.brief))) {
         events.push(marketEvent(`market:${negotiation.id}`, m.brief.competitorPrices));
         m.briefShown = true;
       }
@@ -184,6 +189,8 @@ function toEvents(view) {
   }
   if (dealOffer && !dealShown) events.push(dealOffer);
   if (deal && deal.checkoutUrl && !linkShown) events.push(checkout(`checkout:${deal.id}`, deal.checkoutUrl));
+  // A deal whose payment link is not there yet (checkout still being created, or not configured).
+  if (deal && !deal.checkoutUrl && !linkShown && deal.status !== 'paid') events.push(checkout(`checkout:${deal.id}:waiting`, null));
   if (deal && deal.status === 'paid') events.push({ id: `paid:${deal.id}`, type: 'payment', status: 'paid', paidAt: deal.paidAt });
   return events;
 }
