@@ -35,7 +35,7 @@ it.each([
   expect(html).toContain('aria-label="For AI agents"');
   const jsonLd = [...html.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)];
   expect(jsonLd).toHaveLength(1);
-  expect(JSON.parse(jsonLd[0][1])).toMatchObject({
+  expect(JSON.parse(jsonLd[0]?.[1] ?? "")).toMatchObject({
     "@context": "https://schema.org",
     "@type": "Product",
     offers: { "@type": "Offer", price, priceCurrency: "EUR" },
