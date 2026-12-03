@@ -47,7 +47,7 @@ Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://lo
 | CREEM test mode | `CREEM_TEST_API_KEY` or `CREEM_API_KEY`, plus `CREEM_WEBHOOK_SECRET` |
 | Local overrides | `DATABASE_PATH`, `MCP_URL`, `MCP_AUDIT_PATH`, `BUYER_PRODUCT_ID` |
 
-The full walkthrough needs the market, checkout, MCP and live storefront/widget changes together. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29), [storefront #30](https://github.com/Firfal/arctic-express/pull/30).
+The full walkthrough uses Keenable market research, CREEM checkout, the MCP buyer and the interactive demo store. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29).
 
 With those changes present, link the seeded products to your CREEM test store using `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`. For payment confirmations, expose `/api/creem/webhook` through a path-restricted tunnel and register the URL for `checkout.completed` in CREEM test mode. Open the [demo store](http://localhost:3000/store?adapter=http) or run `npm run buyer` in a second terminal for the scripted MCP buyer.
 
