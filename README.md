@@ -37,7 +37,7 @@ npm run db:seed
 npm run dev
 ```
 
-Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://localhost:3000/admin/overview), or the [Daily report](http://localhost:3000/admin/report). Keep this demo on a trusted machine. The merchant pages have no authentication.
+Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://localhost:3000/admin/overview), or the [Daily report](http://localhost:3000/admin/report). Set `ADMIN_PASSWORD` for the HTTP Basic login and sign in as `admin`. With it unset, merchant access is open in development or with `DEMO_MODE=1` and unavailable otherwise.
 
 | Area | Environment variable names |
 | --- | --- |
@@ -45,6 +45,7 @@ Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://lo
 | Keenable | `KEENABLE_API_KEY` (optional), `KEENABLE_API_BASE` (optional) |
 | Optional market extraction model | `MARKET_MODEL_API_KEY`, `MARKET_MODEL_BASE_URL`, `MARKET_MODEL_NAME` |
 | CREEM test mode | `CREEM_TEST_API_KEY` or `CREEM_API_KEY`, plus `CREEM_WEBHOOK_SECRET` |
+| Merchant access | `ADMIN_PASSWORD` |
 | Local overrides | `DATABASE_PATH`, `MCP_URL`, `MCP_AUDIT_PATH`, `BUYER_PRODUCT_ID` |
 
 The full walkthrough uses Keenable market research, CREEM checkout, the MCP buyer and the interactive demo store. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29).
