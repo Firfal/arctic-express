@@ -24,6 +24,20 @@ type Open = { kind: "price"; item: PriceChange } | { kind: "nego"; item: Negotia
 
 const byTone = (tone: PriceChange["tone"]) => PRICE_CHANGES.find((p) => p.tone === tone)!;
 
+const SearchIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+    <circle cx="7" cy="7" r="5" />
+    <path d="M11 11l3.5 3.5" strokeLinecap="round" />
+  </svg>
+);
+
+const BellIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+    <path d="M4 11V7a4 4 0 118 0v4l1.2 1.5H2.8L4 11z" strokeLinejoin="round" />
+    <path d="M6.5 14a1.5 1.5 0 003 0" strokeLinecap="round" />
+  </svg>
+);
+
 export function Overview({ fontClassName }: { fontClassName: string }) {
   const [open, setOpen] = useState<Open>(null);
 
@@ -38,18 +52,48 @@ export function Overview({ fontClassName }: { fontClassName: string }) {
 
   return (
     <div className={`${s.root} ${fontClassName}`}>
-      <div className={s.app}>
-        <div className={s.header}>
-          <div className={s.brand}>
-            <span className={s.logo} />
-            <span className={`${s.t1} ${s.storeName}`}>Aurora Outfitters</span>
-            <span className={`${s.t3} ${s.live}`}>
-              <span className={s.dot} style={{ background: "#4CB782" }} />
+      <header className={s.topbar}>
+        <div className={s.topLeft}>
+          <span className={s.mark} />
+          <span className={s.product}>Arctic Express</span>
+          <span className={s.slash}>/</span>
+          <span className={s.switcher}>
+            <span className={s.storeAv}>AO</span>
+            <span className={s.t1}>Aurora Outfitters</span>
+            <span className={s.t3}>
+              <span className={s.dot} style={{ background: "#4CB782", marginLeft: 4 }} />
               Live
             </span>
+            <span className={s.t4}>▾</span>
+          </span>
+        </div>
+        <div className={s.topRight}>
+          <span className={s.search}>
+            <SearchIcon />
+            Search products, negotiations…
+            <span className={s.kbd}>⌘K</span>
+          </span>
+          <span className={s.iconBtn} aria-label="Notifications">
+            <BellIcon />
+            <span className={s.badgeDot} />
+          </span>
+          <span className={s.avatar}>AO</span>
+        </div>
+      </header>
+
+      <div className={s.app}>
+        <div className={s.pageHead}>
+          <div>
+            <h1 className={s.h1}>Overview</h1>
+            <div className={`${s.t4} ${s.pageSub}`}>Thursday 3 December · Last run 07:00 · Next run tomorrow 07:00</div>
           </div>
-          <div className={s.headerRight}>
-            <span className={s.t4}>Last run 07:00</span>
+          <div className={s.actions}>
+            <span className={s.seg}>
+              <span className={`${s.segItem} ${s.segOn}`}>Today</span>
+              <span className={s.segItem}>7 days</span>
+              <span className={s.segItem}>30 days</span>
+            </span>
+            <button type="button" className={s.ghostBtn}>Export</button>
             <button type="button" className={s.runNow}>Run now</button>
           </div>
         </div>
@@ -59,22 +103,27 @@ export function Overview({ fontClassName }: { fontClassName: string }) {
           <div className={s.kpi}>
             <div className={s.kpiN} style={{ color: "#F7F8F8" }}>9</div>
             <div className={`${s.kpiL} ${s.t3}`}>competitors checked</div>
+            <div className={s.kpiS}>via Keenable · 3 products</div>
           </div>
           <div role="button" tabIndex={0} className={`${s.kpi} ${s.kpiLowered} ${s.clickable}`} onClick={() => openPrice(byTone("lowered"))} onKeyDown={(e) => e.key === "Enter" && openPrice(byTone("lowered"))}>
             <div className={s.kpiN} style={{ color: "#828FFF" }}>↓ 1</div>
             <div className={s.kpiL} style={{ color: "#C7CBFF" }}>price lowered</div>
+            <div className={s.kpiS}>Merino −€4</div>
           </div>
           <div role="button" tabIndex={0} className={`${s.kpi} ${s.kpiRaised} ${s.clickable}`} onClick={() => openPrice(byTone("raised"))} onKeyDown={(e) => e.key === "Enter" && openPrice(byTone("raised"))}>
             <div className={s.kpiN} style={{ color: "#4CB782" }}>↑ 1</div>
             <div className={s.kpiL} style={{ color: "#A6E3C4" }}>price raised</div>
+            <div className={s.kpiS}>Parka +€20</div>
           </div>
           <div role="button" tabIndex={0} className={`${s.kpi} ${s.kpiHeld} ${s.clickable}`} onClick={() => openPrice(byTone("held"))} onKeyDown={(e) => e.key === "Enter" && openPrice(byTone("held"))}>
             <div className={s.kpiN} style={{ color: "#F2C94C" }}>= 1</div>
             <div className={s.kpiL} style={{ color: "#F5DE96" }}>held at floor</div>
+            <div className={s.kpiS}>Boots · market below floor</div>
           </div>
           <div className={`${s.kpi} ${s.kpiMoney}`}>
             <div className={s.kpiN} style={{ color: "#4CB782", fontSize: 38 }}>+€612</div>
             <div className={s.kpiL} style={{ color: "#A6E3C4" }}>from negotiations · 7 days</div>
+            <div className={s.kpiS}>4 deals · +18% vs last week</div>
           </div>
         </div>
 
@@ -106,8 +155,17 @@ export function Overview({ fontClassName }: { fontClassName: string }) {
 
         <div className={s.g2}>
           <div className={s.wd}>
-            <p className={s.ttl}>Recent negotiations</p>
+            <p className={s.ttl}>
+              <span>Recent negotiations</span>
+              <span className={s.viewAll}>View all →</span>
+            </p>
             <div className={s.well}>
+              <div className={`${s.row} ${s.negRow} ${s.hd}`}>
+                <span>Buyer</span>
+                <span>Product</span>
+                <span>Price</span>
+                <span>Status</span>
+              </div>
               {NEGOTIATIONS.map((n) => (
                 <div
                   key={n.id}
@@ -152,8 +210,17 @@ export function Overview({ fontClassName }: { fontClassName: string }) {
 
         <div className={`${s.g2} ${s.g2Last}`}>
           <div className={s.wd}>
-            <p className={s.ttl}>Products</p>
+            <p className={s.ttl}>
+              <span>Products</span>
+              <span className={s.viewAll}>Pricing rules →</span>
+            </p>
             <div className={s.well}>
+              <div className={`${s.row} ${s.prdRow} ${s.hd}`}>
+                <span>Product</span>
+                <span>Price today</span>
+                <span>Margin</span>
+                <span>Status</span>
+              </div>
               {PRICE_CHANGES.map((p) => (
                 <div
                   key={p.id}
