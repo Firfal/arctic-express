@@ -28,16 +28,58 @@ Criteria, 20 points each:
 
 ## Structure
 
+One Next.js app (App Router, TypeScript) at the repo root, with SQLite. The product definition and the rules are in `AGENTS.md`; the shared types, route shapes and who owns which folder are in `docs/CONTRACT.md`. Read both before writing code.
+
 ```
-agent/     negotiation engine (empty for now)
-web/       demo interface (empty for now)
-scripts/   setup and test scripts (empty for now)
-docs/      ACCESS.md: every service, its status and how to get the key
+src/
+  lib/                    foundation, shared by everyone (#11)
+    contract.ts           shared types, route shapes, the model's tools
+    admin-contract.ts     admin route shapes (carry costs: merchant only)
+    pricing/              the floor: guard.ts answers accepted/refused, nothing else
+    db/                   SQLite connection, schema (migrations.ts), seed, catalog reads
+  features/               one folder per feature issue
+    market/               #2 onboarding and market brief (Keenable)
+    daily-pricing/        #3 daily job and report
+    admin/                #4 costs, margin, list price
+    negotiation/          #5 seller agent
+    widget/               #6 chat widget
+    agent-access/         #7 MCP server, then WebMCP
+    checkout/             #8 Creem checkout and webhook
+  app/
+    api/                  routes, one folder per owner (table in docs/CONTRACT.md)
+    store/                #6 demo store page
+    admin/                #4 dashboard; admin/report/ is #3
+public/widget/            #6 the one-script-tag loader
+tests/                    foundation tests (features keep theirs next to their code)
+docs/
+  CONTRACT.md             the contract explained, and the folder ownership table
+  ACCESS.md               every service, its status and how to get the key
 ```
 
-## Setup
+Everything outside `src/lib` is a stub for now: routes answer `501 not_implemented` with the number of the issue that will build them.
 
-Copy `.env.example` to `.env` and fill it in, or ask a teammate for the file. See `docs/ACCESS.md`.
+## Install, run, test
+
+Needs Node 22 (22.13 or later) and npm.
+
+```bash
+npm install
+cp .env.example .env     # then fill it in, or ask a teammate for the file (docs/ACCESS.md)
+npm run db:seed          # creates data/arctic-express.db with the demo store and 3 products
+npm run dev              # http://localhost:3000
+```
+
+Check it works: http://localhost:3000/api/health answers `{"ok":true,"products":3}`.
+
+```bash
+npm test                 # Vitest
+npm run typecheck        # tsc
+npm run lint             # ESLint (also blocks buyer-facing code from importing costs)
+npm run build            # production build
+npm run db:reset         # delete the local database and seed it again
+```
+
+All three checks must pass before you open a pull request.
 
 ## Links
 
