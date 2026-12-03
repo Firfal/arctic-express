@@ -82,7 +82,7 @@ function SaleRow({ row, fresh }: { row: Sale; fresh: boolean }) {
         {row.marginOverFloorCents === null ? (
           <span className={styles.muted}>No rules</span>
         ) : (
-          `+${formatEuro(row.marginOverFloorCents)}`
+          `${row.marginOverFloorCents < 0 ? "−" : "+"}${formatEuro(Math.abs(row.marginOverFloorCents))}`
         )}
       </td>
       <td className={styles.left}>
