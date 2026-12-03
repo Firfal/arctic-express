@@ -84,7 +84,10 @@ describe("public routes against a seeded database", () => {
 
   // Issue #5 routes are real now (PR #15), issue #4 routes too (PR #18): checked below against the real behaviour.
   // Issue #3 routes are real since PR #22: checked below too.
-  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4 && r.issue !== 3);
+  // Issue #8 (Creem webhook) is real with PR #19: checked in tests/independent-checkout.test.ts.
+  const stubs = API_ROUTES.filter(
+    (r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4 && r.issue !== 3 && r.issue !== 8,
+  );
 
   describe("pricing routes (issue #3, real since PR #22)", () => {
     it("POST /api/pricing/run answers 200 with no CORS header; without the market service nothing moves", async () => {
