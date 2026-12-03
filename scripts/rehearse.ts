@@ -6,7 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { z } from "zod";
 import { runReplay, type ReplayReason } from "../src/features/demo-mode";
 
-const defaultSource = "https://alpinstore.com/en/176923-mens-200-oasis-ls-crewe-icebreaker-black.html";
+const defaultSource = "https://akaslompolosportshop.fi/en/product/icebreaker-mens-200-oasis-merino-wool-base-layer";
 const noBrowser = process.argv.includes("--no-browser");
 const replayEnabled = process.env.DEMO_MODE === "1";
 const euro = (cents: number) => `€${(cents / 100).toFixed(2)}`;
@@ -152,7 +152,7 @@ async function live() {
     }
 
     phase = "model";
-    const retailer = competitor.hostname === "alpinstore.com" ? "Alpinstore" : competitor.hostname;
+    const retailer = competitor.hostname === "akaslompolosportshop.fi" ? "Äkäslompolo Sportshop" : competitor.hostname;
     const { fresh: claim } = await send(`${retailer} sells this for €49. Please check the price at ${competitor.href} and cite the source.`);
     requireStep(!view.deal, "model", "The seller closed before the buyer agreed.");
     requireStep(sourceCheck(claim), "keenable", "The live reply did not contain a sourced correction.");

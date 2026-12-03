@@ -19,11 +19,11 @@ const scenario = {
   agreedUnitCents: 8500,
   recommendedUnitCents: 8500,
   quantity: 2,
-  // This public observation is from src/features/market/fixtures/keenable.json.
+  // Keenable verified this public listing during the live rehearsal on 3 December 2026.
   competitor: {
-    name: "Alpinstore",
-    unitCents: 8496,
-    source: "https://alpinstore.com/en/176923-mens-200-oasis-ls-crewe-icebreaker-black.html",
+    name: "Äkäslompolo Sportshop",
+    unitCents: 9995,
+    source: "https://akaslompolosportshop.fi/en/product/icebreaker-mens-200-oasis-merino-wool-base-layer",
   },
 };
 
@@ -36,7 +36,7 @@ const saving = euro((scenario.listUnitCents - scenario.agreedUnitCents) * scenar
 const { competitor } = scenario;
 
 const transcript = [
-  { actor: "Buyer agent", text: `Alpinstore sells this for €49. Please check the price at ${competitor.source} and cite the source.` },
+  { actor: "Buyer agent", text: `Äkäslompolo Sportshop sells this for €49. Please check the price at ${competitor.source} and cite the source.` },
   {
     actor: "Seller agent",
     text: `The archived Keenable result shows ${competitor.name} at ${euro(competitor.unitCents)} per unit. That listing does not support the €49 claim.`,
