@@ -38,20 +38,22 @@ function fixture() {
   return { db, create, service };
 }
 
-function signedEvent(secret = WEBHOOK_SECRET, id = "evt_demo") {
+function signedEvent({
+  product = "prod_creem_test", createdAt = Date.now(),
+}: { product?: string | null; createdAt?: number } = {}) {
   const rawBody = JSON.stringify({
-    id,
+    id: "evt_demo",
     eventType: "checkout.completed",
-    created_at: 1,
+    created_at: createdAt,
     object: {
       id: "ch_demo",
       object: "checkout",
       status: "completed",
       // 2 x 7476 before tax; amount_paid includes 24% VAT, as Creem sends it.
-      order: { object: "order", amount: 14952, sub_total: 14952, tax_amount: 3588, amount_paid: 18540, currency: "EUR" },
+      order: { object: "order", product, amount: 14952, sub_total: 14952, tax_amount: 3588, amount_paid: 18540, currency: "EUR" },
     },
   });
-  const signature = createHmac("sha256", secret).update(rawBody).digest("hex");
+  const signature = createHmac("sha256", WEBHOOK_SECRET).update(rawBody).digest("hex");
   return { rawBody, signature };
 }
 
@@ -62,6 +64,34 @@ function scalar(db: Db, sql: string): number | string | null {
 afterEach(() => vi.restoreAllMocks());
 
 describe("Creem checkout", () => {
+  it("accepts the sandbox checkout path returned by Creem", async () => {
+    const { db, create, service } = fixture();
+    try {
+      const checkoutUrl = "https://creem.io/test/checkout/prod_creem_test/ch_demo";
+      create.mockResolvedValueOnce({ id: "ch_demo", checkoutUrl });
+      await expect(service.createCheckoutForDeal("deal_demo")).resolves.toEqual({ checkoutId: "ch_demo", checkoutUrl });
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each([
+    "https://checkout.creem.io.evil.example/ch_demo",
+    "https://creem.io@evil.example/test/checkout/ch_demo",
+    "https://creem.io/dashboard",
+  ])("rejects a checkout URL outside pinned Creem checkout paths (%s)", async (checkoutUrl) => {
+    const { db, create, service } = fixture();
+    try {
+      create.mockResolvedValueOnce({ id: "ch_demo", checkoutUrl });
+      await expect(service.createCheckoutForDeal("deal_demo")).rejects.toMatchObject({ status: 500 });
+      expect(scalar(db, "SELECT checkout_url AS value FROM deals WHERE id = 'deal_demo'")).toBeNull();
+      db.prepare("UPDATE deals SET creem_checkout_id = 'ch_demo', checkout_url = ? WHERE id = 'deal_demo'").run(checkoutUrl);
+      await expect(service.createCheckoutForDeal("deal_demo")).rejects.toMatchObject({ status: 500 });
+    } finally {
+      db.close();
+    }
+  });
+
   it("creates a test checkout at the accepted per-unit custom price and is idempotent", async () => {
     const { db, create, service } = fixture();
     try {
@@ -101,6 +131,32 @@ describe("Creem checkout", () => {
 });
 
 describe("Creem checkout.completed webhook", () => {
+  it.each(["prod_different", null])("refuses a completion with product %s even with the correct checkout and amount", async (product) => {
+    const { db, service } = fixture();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await service.createCheckoutForDeal("deal_demo");
+      const event = signedEvent({ product });
+      await expect(service.handleCreemWebhook(event.rawBody, event.signature)).resolves.toEqual({ received: true });
+      expect(scalar(db, "SELECT status AS value FROM deals WHERE id = 'deal_demo'")).toBe("pending");
+      expect(scalar(db, "SELECT type AS value FROM webhook_events")).toBe("checkout.completed:mismatch:product");
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each([-25 * 60, 6])("rejects a signed checkout event whose timestamp is offset by %i minutes", async (offsetMinutes) => {
+    const { db, service } = fixture();
+    try {
+      await service.createCheckoutForDeal("deal_demo");
+      const event = signedEvent({ createdAt: Date.now() + offsetMinutes * 60 * 1000 });
+      await expect(service.handleCreemWebhook(event.rawBody, event.signature)).rejects.toMatchObject({ status: 400 });
+      expect(scalar(db, "SELECT status AS value FROM deals WHERE id = 'deal_demo'")).toBe("pending");
+    } finally {
+      db.close();
+    }
+  });
+
   it("rejects unsigned and invalid signatures before reading or applying the event", async () => {
     const { db, service } = fixture();
     try {
@@ -116,6 +172,7 @@ describe("Creem checkout.completed webhook", () => {
     const { db, service } = fixture();
     try {
       await service.createCheckoutForDeal("deal_demo");
+      db.prepare("UPDATE products SET creem_product_id = 'prod_new' WHERE id = 'prod_demo_base_layer'").run();
       const event = signedEvent();
       await expect(service.handleCreemWebhook(event.rawBody, event.signature)).resolves.toEqual({ received: true });
       await expect(service.handleCreemWebhook(event.rawBody, event.signature)).resolves.toEqual({ received: true });

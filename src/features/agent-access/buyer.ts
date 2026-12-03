@@ -2,6 +2,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 
 const viewSchema = z.object({
   negotiation: z.object({ status: z.string() }),
@@ -46,6 +47,10 @@ async function main() {
   const catalog = z.object({ products: z.array(z.object({ id: z.string(), name: z.string(), listPriceCents: z.number() })) }).parse(await call("list_products"));
   const product = catalog.products.find((p) => p.id === (process.env.BUYER_PRODUCT_ID || "prod_demo_base_layer")) ?? catalog.products[0];
   if (!product) throw new Error("No products. Run npm run db:seed first.");
+  const maxUnitPriceCents = Number(process.env.BUYER_MAX_UNIT_PRICE_CENTS || product.listPriceCents - 1);
+  if (!Number.isSafeInteger(maxUnitPriceCents) || maxUnitPriceCents < 100) {
+    throw new Error("Buyer maximum must be a whole number of cents of at least 100.");
+  }
   const opened = z.object({ sessionId: z.string(), view: viewSchema }).parse(await call("start_negotiation", {
     productId: product.id, buyerLabel: "Arctic demo buyer (scripted persona)",
   }));
@@ -76,7 +81,7 @@ async function main() {
     "I can buy both today if there's any room on price. What lower price per unit can you offer for 2 units?",
   ]) {
     const quote = quotedUnitPrice(await send(text));
-    if (quote !== undefined && quote >= 100 && quote < product.listPriceCents) {
+    if (quote !== undefined && quote >= 100 && quote < product.listPriceCents && quote <= maxUnitPriceCents) {
       discountedPrice = quote;
       break;
     }
@@ -87,6 +92,7 @@ async function main() {
   await send(`${agreed} Please close the deal.`);
   if (!view.deal) await send(`${agreed} Please proceed to checkout.`);
   if (!view.deal) throw new Error("No agreement reached. Rehearse the seller model before the demo.");
+  if (view.deal.agreedPriceCents > maxUnitPriceCents) throw new Error("Deal exceeds the buyer's maximum unit price.");
   if (view.deal.agreedPriceCents >= product.listPriceCents) throw new Error("Deal did not improve on the public price. Review this rehearsal before the demo.");
   if (view.deal.agreedPriceCents !== discountedPrice || view.deal.quantity !== 2) throw new Error("Deal did not match the accepted quote for 2 units.");
   process.stdout.write(`Deal: ${view.deal.quantity} units at €${(view.deal.agreedPriceCents / 100).toFixed(2)} each\n`);
@@ -97,6 +103,7 @@ async function main() {
     link = z.object({ status: z.string(), checkoutUrl: z.string().url().optional() }).parse(await call("get_checkout_link", { sessionId }));
   }
   if (link.status !== "ready" || !link.checkoutUrl) throw new Error("Deal agreed; checkout #8 is not available yet. No payment URL was invented.");
+  if (!isCreemCheckoutUrl(link.checkoutUrl)) throw new Error("Seller returned an untrusted checkout URL.");
   process.stdout.write(`Creem checkout: ${link.checkoutUrl}\n`);
   const status = z.object({ status: z.enum(["pending", "paid"]) }).parse(await call("get_order_status", { sessionId }));
   process.stdout.write(`Order: ${status.status}\n`);

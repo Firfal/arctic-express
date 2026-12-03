@@ -85,7 +85,7 @@ function completed(checkoutId: string, opts: { eventId?: string; amount?: number
   return JSON.stringify({
     id: opts.eventId ?? `evt_${checkoutId}`,
     eventType: "checkout.completed",
-    created_at: 1764756000000,
+    created_at: Date.now(),
     object: {
       id: checkoutId,
       object: "checkout",

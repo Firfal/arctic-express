@@ -8,6 +8,7 @@ import "server-only";
 import { Creem } from "creem";
 import { verifyWebhookSignature } from "creem/webhooks";
 import type { CheckoutService } from "@/lib/contract";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 import { getDb, newId, nowIso, type Db } from "@/lib/db";
 import { judgeOffer } from "@/lib/pricing/guard";
 
@@ -30,6 +31,7 @@ interface PaymentEvent {
   id?: unknown;
   eventType?: unknown;
   type?: unknown;
+  created_at?: unknown;
   object?: unknown;
   data?: unknown;
 }
@@ -100,7 +102,22 @@ function paidMessage(db: Db, deal: DealCheckoutRow): string {
   return `Paid — ${units} of ${product.name}. List ${euro(listTotal)}, agreed ${euro(agreedTotal)}; you saved ${euro(savings)} (${savingsPercent.toFixed(1)}%).`;
 }
 
-export type PaymentMismatch = "order_missing" | "currency" | "amount" | "discount" | "amount_paid";
+export type PaymentMismatch = "order_missing" | "currency" | "amount" | "discount" | "amount_paid" | "product";
+
+// Creem signs the epoch milliseconds in created_at. Keep its automatic retries within the window.
+const EVENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const EVENT_FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+function productMatches(
+  expected: string | null,
+  checkoutProduct: unknown,
+  orderProduct: unknown,
+): boolean {
+  const supplied = [checkoutProduct, orderProduct].filter((product) => product !== undefined);
+  return Boolean(expected) && supplied.length > 0 && supplied.every(
+    (product) => (isRecord(product) ? product.id : product) === expected,
+  );
+}
 
 /**
  * Compares the order of a `checkout.completed` event with the agreed deal.
@@ -150,6 +167,7 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
     if (!row) throw new CheckoutError(404, "not_found", "The agreed deal was not found.");
     if (!validPrice(row, db)) throw new CheckoutError(409, "conflict", "The agreed price was refused.");
     if (row.creem_checkout_id && row.checkout_url) {
+      if (!isCreemCheckoutUrl(row.checkout_url)) throw oneTimeClientError();
       return { checkoutId: row.creem_checkout_id, checkoutUrl: row.checkout_url };
     }
     if (row.status !== "pending") throw new CheckoutError(409, "conflict", "This deal is no longer available for checkout.");
@@ -173,25 +191,19 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
             productId: row.product_id,
           },
         });
-        if (
-          !checkout.id ||
-          typeof checkout.checkoutUrl !== "string" ||
-          !/^https:\/\/\S+$/.test(checkout.checkoutUrl)
-        ) {
-          throw oneTimeClientError();
-        }
+        if (!checkout.id || !isCreemCheckoutUrl(checkout.checkoutUrl)) throw oneTimeClientError();
 
         const update = db
           .prepare(
             `UPDATE deals
-                SET creem_checkout_id = ?, checkout_url = ?
+                SET creem_checkout_id = ?, checkout_url = ?, creem_product_id = ?
               WHERE id = ? AND status = 'pending' AND creem_checkout_id IS NULL AND checkout_url IS NULL`,
           )
-          .run(checkout.id, checkout.checkoutUrl, row.id);
+          .run(checkout.id, checkout.checkoutUrl, row.creem_product_id, row.id);
         if (update.changes === 1) return { checkoutId: checkout.id, checkoutUrl: checkout.checkoutUrl };
 
         const latest = readDeal(db, dealId);
-        if (latest?.creem_checkout_id && latest.checkout_url) {
+        if (latest?.creem_checkout_id && isCreemCheckoutUrl(latest.checkout_url)) {
           return { checkoutId: latest.creem_checkout_id, checkoutUrl: latest.checkout_url };
         }
         throw oneTimeClientError();
@@ -239,6 +251,14 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
     const checkoutObject = isRecord(event.object) ? event.object : isRecord(event.data) ? event.data : null;
     const checkoutId = checkoutObject && typeof checkoutObject.id === "string" ? checkoutObject.id : "";
     if (!checkoutId) throw new CheckoutError(400, "bad_request", "Completed checkout event is incomplete.");
+    const now = Date.now();
+    const timestamp = event.created_at;
+    if (
+      typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) ||
+      timestamp < now - EVENT_MAX_AGE_MS || timestamp > now + EVENT_FUTURE_SKEW_MS
+    ) {
+      throw new CheckoutError(400, "bad_request", "Checkout event timestamp is outside the allowed window.");
+    }
 
     const order = checkoutObject && isRecord(checkoutObject.order) ? checkoutObject.order : null;
 
@@ -246,7 +266,8 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
       const deal = db
         .prepare(
           `SELECT d.id, d.negotiation_id, d.quantity, d.agreed_price_cents, d.currency,
-                  d.status, n.product_id, p.list_price_cents, p.name, p.currency AS product_currency
+                  d.status, n.product_id, p.currency AS product_currency,
+                  COALESCE(d.creem_product_id, p.creem_product_id) AS creem_product_id
              FROM deals d
              JOIN negotiations n ON n.id = d.negotiation_id
              JOIN products p ON p.id = n.product_id
@@ -261,8 +282,7 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
             currency: string;
             status: "pending" | "paid";
             product_id: string;
-            list_price_cents: number;
-            name: string;
+            creem_product_id: string | null;
             product_currency: string;
           }
         | undefined;
@@ -273,7 +293,7 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
       const mismatch = paymentMismatch(order, {
         expectedCents: deal.agreed_price_cents * deal.quantity,
         currencies: [deal.currency, deal.product_currency],
-      });
+      }) ?? (productMatches(deal.creem_product_id, checkoutObject?.product, order?.product) ? null : "product");
       // webhook_events has no status column: a refused payment is recorded in
       // `type` so a replay is deduplicated and the refusal stays visible.
       const recordedType = mismatch ? `${eventType}:mismatch:${mismatch}` : eventType;
@@ -321,7 +341,6 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
           ...deal,
           creem_checkout_id: checkoutId,
           checkout_url: null,
-          creem_product_id: null,
         }),
         paidAt,
       );

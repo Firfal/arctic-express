@@ -14,6 +14,7 @@ import type {
   StartNegotiationRequest,
 } from "@/lib/contract";
 import { CONCESSION_KINDS } from "@/lib/contract";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 import { newId, nowIso, type Db } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 
@@ -71,7 +72,7 @@ function toMessage(row: MessageRow): Message {
     role: row.role,
     kind: row.kind,
     text: row.text,
-    checkoutUrl: row.checkout_url,
+    checkoutUrl: isCreemCheckoutUrl(row.checkout_url) ? row.checkout_url : null,
     createdAt: row.created_at,
   };
 }
@@ -163,7 +164,7 @@ export function getDeal(db: Db, negotiationId: string, productId: string): Deal 
     currency: row.currency,
     concessions: parseConcessions(row.concessions),
     status: row.status,
-    checkoutUrl: row.checkout_url,
+    checkoutUrl: isCreemCheckoutUrl(row.checkout_url) ? row.checkout_url : null,
     createdAt: row.created_at,
     paidAt: row.paid_at,
   };

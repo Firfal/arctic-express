@@ -46,8 +46,11 @@ function completed(checkoutId: string, order: Record<string, unknown> | null, ev
   return JSON.stringify({
     id: eventId,
     eventType: "checkout.completed",
-    created_at: 1764756000000,
-    object: { id: checkoutId, object: "checkout", status: "completed", ...(order ? { order } : {}) },
+    created_at: Date.now(),
+    object: {
+      id: checkoutId, object: "checkout", status: "completed",
+      ...(order ? { order: { product: `prod_creem_${BASE}`, ...order } } : {}),
+    },
   });
 }
 

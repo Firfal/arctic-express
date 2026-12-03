@@ -209,6 +209,8 @@ export const MIGRATIONS: readonly string[] = [
     );
   END;
   `,
+  // Creem product bound to a checkout (older deals use the linked catalog product).
+  `ALTER TABLE deals ADD COLUMN creem_product_id TEXT;`,
 ];
 
 /** Apply the migrations that this database has not seen yet. Safe to call at every start. */
