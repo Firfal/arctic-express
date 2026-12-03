@@ -82,7 +82,88 @@ describe("public routes against a seeded database", () => {
     }
   });
 
-  const stubs = API_ROUTES.filter((r) => r.issue !== 11);
+  // Issue #5 routes are real now (PR #15): checked below against the real behaviour.
+  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5);
+
+  describe("negotiation routes (issue #5, real since PR #15)", () => {
+    type Handler = (req: Request, ctx: unknown) => Promise<Response>;
+    const load = async (path: string) =>
+      (await import(/* @vite-ignore */ join(ROOT, "src/app", path, "route.ts"))) as Record<"GET" | "POST", Handler>;
+    const ctx = (negotiationId: string) => ({ params: Promise.resolve({ negotiationId }) });
+    const post = (path: string, body: string, type = "application/json") =>
+      new Request(`http://localhost${path}`, { method: "POST", headers: { "content-type": type }, body });
+
+    it("POST /api/negotiations creates a negotiation (201) and the view carries no cost or floor", async () => {
+      const { POST } = await load("/api/negotiations");
+      const res = await POST(
+        post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "agent", channel: "mcp" })),
+        {},
+      );
+      expect(res.status).toBe(201);
+      const text = await res.text();
+      expect(text).not.toMatch(/cost|margin|floor|pricing_rules/i);
+      for (const n of [5300, 3200, 600, 1500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
+      const body = JSON.parse(text) as { view: { negotiation: { id: string; status: string }; messages: unknown[] } };
+      expect(body.view.negotiation.status).toBe("open");
+      expect(body.view.messages).toEqual([]);
+    });
+
+    it("POST /api/negotiations: bad body is 400, unknown product is 404, non-JSON is 400", async () => {
+      const { POST } = await load("/api/negotiations");
+      expect((await POST(post("/api/negotiations", "{}"), {})).status).toBe(400);
+      expect((await POST(post("/api/negotiations", "not json", "text/plain"), {})).status).toBe(400);
+      const unknown = await POST(
+        post("/api/negotiations", JSON.stringify({ productId: "nope", buyerKind: "agent", channel: "mcp" })),
+        {},
+      );
+      expect(unknown.status).toBe(404);
+      expect(await unknown.json()).toEqual({ error: { code: "not_found", message: expect.any(String) } });
+    });
+
+    it("GET /api/negotiations/[id]: unknown id is 404, a real id is 200", async () => {
+      const { GET } = await load("/api/negotiations/[negotiationId]");
+      expect((await GET(new Request("http://localhost/x"), ctx("neg_unknown"))).status).toBe(404);
+      const { POST } = await load("/api/negotiations");
+      const created = (await (
+        await POST(
+          post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "human", channel: "widget" })),
+          {},
+        )
+      ).json()) as { view: { negotiation: { id: string } } };
+      const res = await GET(new Request("http://localhost/x"), ctx(created.view.negotiation.id));
+      expect(res.status).toBe(200);
+    });
+
+    it("POST .../messages: unknown negotiation is 404, empty text is 400, no model key is 503 with no half turn", async () => {
+      const { POST: postMsg } = await load("/api/negotiations/[negotiationId]/messages");
+      const { POST } = await load("/api/negotiations");
+      const { GET } = await load("/api/negotiations/[negotiationId]");
+      expect((await postMsg(post("/x", JSON.stringify({ text: "hi" })), ctx("neg_unknown"))).status).toBe(404);
+      const created = (await (
+        await POST(post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "agent", channel: "mcp" })), {})
+      ).json()) as { view: { negotiation: { id: string } } };
+      const id = created.view.negotiation.id;
+      expect((await postMsg(post("/x", JSON.stringify({ text: "  " })), ctx(id))).status).toBe(400);
+
+      const saved = { p: process.env.NEGOTIATION_MODEL_PROVIDER, a: process.env.ANTHROPIC_API_KEY, t: process.env.ANTHROPIC_AUTH_TOKEN };
+      process.env.NEGOTIATION_MODEL_PROVIDER = "anthropic";
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.ANTHROPIC_AUTH_TOKEN;
+      try {
+        const res = await postMsg(post("/x", JSON.stringify({ text: "hello" })), ctx(id));
+        expect(res.status).toBe(503);
+        const body = (await res.json()) as { error: { message: string } };
+        expect(body.error.message).toMatch(/ANTHROPIC_API_KEY/);
+      } finally {
+        if (saved.p !== undefined) process.env.NEGOTIATION_MODEL_PROVIDER = saved.p;
+        else delete process.env.NEGOTIATION_MODEL_PROVIDER;
+        if (saved.a !== undefined) process.env.ANTHROPIC_API_KEY = saved.a;
+        if (saved.t !== undefined) process.env.ANTHROPIC_AUTH_TOKEN = saved.t;
+      }
+      const view = (await (await GET(new Request("http://localhost/x"), ctx(id))).json()) as { view: { messages: unknown[] } };
+      expect(view.view.messages).toEqual([]);
+    });
+  });
   it.each(stubs.flatMap((r) => r.methods.map((m) => [m, r.path, r.issue] as const)))(
     "%s %s is a 501 stub that names issue #%i",
     async (method, path, issue) => {
