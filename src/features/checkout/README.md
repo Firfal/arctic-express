@@ -12,7 +12,9 @@ After `npm run db:seed`, run:
 npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts
 ```
 
-Products use a stable Creem `external_id` and the local product list price. The script stores each Creem product id in `products.creem_product_id`. Re-running it updates the same Creem product rather than creating another.
+Each product has a stable Creem `external_id` (`arctic-express-<local product id>`). For every local product without a `creem_product_id`, the script first searches Creem for that `external_id` and reuses the product it finds; it creates one, at the local list price, only when Creem has none. It then stores the Creem product id in `products.creem_product_id`. It never changes an existing Creem product.
+
+`npm run db:reset` clears `products.creem_product_id`, so run the script again after every reset: it links the same three Creem products back and creates no duplicate. The search-and-reuse path is covered by a test with Creem faked at the HTTP boundary; it has not been run against the real test API.
 
 ## Run a checkout and webhook locally
 
@@ -33,8 +35,17 @@ Products use a stable Creem `external_id` and the local product list price. The 
    npx tsx --conditions=react-server src/features/checkout/send-test-webhook.ts <deal-id>
    ```
 
-   This signs a fake `checkout.completed` payload with `CREEM_WEBHOOK_SECRET` and posts it to `WEBHOOK_URL`, or `http://localhost:3000/api/creem/webhook` by default. It requires the deal to have a checkout id. The fake event marks the deal paid; reset the demo database before another payment walkthrough.
+   This signs a fake `checkout.completed` payload, carrying an order at the deal's agreed total and currency, with `CREEM_WEBHOOK_SECRET` and posts it to `WEBHOOK_URL`, or `http://localhost:3000/api/creem/webhook` by default. It requires the deal to have a checkout id. The fake event marks the deal paid; reset the demo database before another payment walkthrough.
 
 ## Shipping address
 
 This demo collects the buyer's name and shipping address in chat. The current negotiation contract stores neither as structured data, so checkout metadata currently carries the deal id, negotiation id (`buyerRef`) and product id. `customer.name` can prefill the buyer's name, but the SDK's customer object has no shipping-address fields. Creem supports up to three generic checkout custom fields, including text fields, but Lewis chose chat collection for this demo; adding structured name/address data to checkout metadata needs a shared-contract change.
+
+## What the webhook checks before marking a deal paid
+
+- The signature, on the raw body. Bodies over 1 MB are refused with 413 before they are read in full.
+- `order.amount` equals the agreed unit price × quantity, in cents. `order.amount` is Creem's order total before tax and before discount, in the product's currency, so a test payment with VAT added passes (`amount_paid` includes the tax and is not compared for equality).
+- `order.currency` equals the deal's and the product's currency.
+- No discount was applied (`order.discount_amount`), and, when Creem did no currency conversion, `order.amount_paid` is not under the agreed total.
+
+On a mismatch the deal stays `pending`, no `payment_confirmed` message is posted, one line is logged (ids and amounts only) and the route still answers 200 so Creem stops retrying. The event is stored in `webhook_events` with `type` = `checkout.completed:mismatch:<reason>` (the table has no status column), so a replay is ignored. A `checkout.completed` whose checkout id is on no deal is acknowledged but not stored, so a redelivery is processed again.

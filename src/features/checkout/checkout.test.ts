@@ -43,7 +43,13 @@ function signedEvent(secret = WEBHOOK_SECRET, id = "evt_demo") {
     id,
     eventType: "checkout.completed",
     created_at: 1,
-    object: { id: "ch_demo", object: "checkout", status: "completed" },
+    object: {
+      id: "ch_demo",
+      object: "checkout",
+      status: "completed",
+      // 2 x 7476 before tax; amount_paid includes 24% VAT, as Creem sends it.
+      order: { object: "order", amount: 14952, sub_total: 14952, tax_amount: 3588, amount_paid: 18540, currency: "EUR" },
+    },
   });
   const signature = createHmac("sha256", secret).update(rawBody).digest("hex");
   return { rawBody, signature };

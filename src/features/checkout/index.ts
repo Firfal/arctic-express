@@ -93,6 +93,35 @@ function paidMessage(db: Db, deal: DealCheckoutRow): string {
   return `Paid — ${units} of ${product.name}. List ${euro(listTotal)}, agreed ${euro(agreedTotal)}; you saved ${euro(savings)} (${savingsPercent.toFixed(1)}%).`;
 }
 
+export type PaymentMismatch = "order_missing" | "currency" | "amount" | "discount" | "amount_paid";
+
+/**
+ * Compares the order of a `checkout.completed` event with the agreed deal.
+ *
+ * Creem's `order.amount` is the order total in the product's currency, in
+ * cents, before tax and before any discount (docs.creem.io/code/webhooks:
+ * amount 1000, tax_amount 210, amount_paid 1210). It is therefore the field
+ * that must equal unit price x quantity; `amount_paid` includes tax, and is in
+ * `fx_currency` when the buyer paid in a local currency, so it cannot be
+ * compared for equality. Two more checks close the gaps `amount` leaves: a
+ * discount code lowers what is paid without changing `amount`, and without a
+ * currency conversion `amount_paid` can never be under the agreed total.
+ */
+export function paymentMismatch(
+  order: Record<string, unknown> | null,
+  expected: { expectedCents: number; currencies: string[] },
+): PaymentMismatch | null {
+  if (!order) return "order_missing";
+  if (typeof order.currency !== "string" || expected.currencies.some((c) => c !== order.currency)) return "currency";
+  if (!Number.isInteger(order.amount) || order.amount !== expected.expectedCents) return "amount";
+  if (typeof order.discount_amount === "number" && order.discount_amount > 0) return "discount";
+  const converted = typeof order.fx_currency === "string" && order.fx_currency !== order.currency;
+  if (!converted && typeof order.amount_paid === "number" && order.amount_paid < expected.expectedCents) {
+    return "amount_paid";
+  }
+  return null;
+}
+
 export interface CheckoutFeatureOptions {
   db?: Db;
   client?: CreemClient;
@@ -203,16 +232,13 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
     const checkoutId = checkoutObject && typeof checkoutObject.id === "string" ? checkoutObject.id : "";
     if (!checkoutId) throw new CheckoutError(400, "bad_request", "Completed checkout event is incomplete.");
 
-    db.transaction(() => {
-      const inserted = db
-        .prepare("INSERT OR IGNORE INTO webhook_events (id, type, received_at) VALUES (?, ?, ?)")
-        .run(eventId, eventType, nowIso());
-      if (inserted.changes === 0) return;
+    const order = checkoutObject && isRecord(checkoutObject.order) ? checkoutObject.order : null;
 
+    db.transaction(() => {
       const deal = db
         .prepare(
           `SELECT d.id, d.negotiation_id, d.quantity, d.agreed_price_cents, d.currency,
-                  d.status, n.product_id, p.list_price_cents, p.name
+                  d.status, n.product_id, p.list_price_cents, p.name, p.currency AS product_currency
              FROM deals d
              JOIN negotiations n ON n.id = d.negotiation_id
              JOIN products p ON p.id = n.product_id
@@ -229,9 +255,44 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
             product_id: string;
             list_price_cents: number;
             name: string;
+            product_currency: string;
           }
         | undefined;
-      if (!deal || deal.status !== "pending") return;
+      // No deal carries this checkout id: nothing was handled, so the event id is
+      // not recorded and a later redelivery of the same event is processed again.
+      if (!deal) return;
+
+      const mismatch = paymentMismatch(order, {
+        expectedCents: deal.agreed_price_cents * deal.quantity,
+        currencies: [deal.currency, deal.product_currency],
+      });
+      // webhook_events has no status column: a refused payment is recorded in
+      // `type` so a replay is deduplicated and the refusal stays visible.
+      const recordedType = mismatch ? `${eventType}:mismatch:${mismatch}` : eventType;
+      const inserted = db
+        .prepare("INSERT OR IGNORE INTO webhook_events (id, type, received_at) VALUES (?, ?, ?)")
+        .run(eventId, recordedType, nowIso());
+      if (inserted.changes === 0) return;
+      if (deal.status !== "pending") return;
+
+      if (mismatch) {
+        // One line, no secret, no buyer data: ids and amounts only.
+        console.warn(
+          JSON.stringify({
+            route: "creem.webhook",
+            outcome: "payment_mismatch",
+            reason: mismatch,
+            eventId,
+            dealId: deal.id,
+            expectedCents: deal.agreed_price_cents * deal.quantity,
+            expectedCurrency: deal.product_currency,
+            orderAmount: order?.amount ?? null,
+            orderAmountPaid: order?.amount_paid ?? null,
+            orderCurrency: order?.currency ?? null,
+          }),
+        );
+        return;
+      }
 
       const paidAt = nowIso();
       const updated = db.prepare("UPDATE deals SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'").run(
