@@ -123,7 +123,7 @@ function fillMarket(card, m) {
   if (researching) {
     const spinner = icon('loader-circle', 12);
     spinner.classList.add('spin');
-    badge.append(spinner, 'Researching');
+    badge.append(spinner, 'Running');
   } else if (failed) {
     badge.append('Unverified');
   } else {
@@ -136,7 +136,7 @@ function fillMarket(card, m) {
     card.append(el('p', 'research-by', 'Seller agent is checking: competitor claim'));
     if (m.query) {
       const query = el('p', 'research-query');
-      query.append(el('span', null, m.operation === 'fetch' ? 'Source checked' : 'Search query'), el('strong', null, m.query));
+      query.append(el('span', null, m.operation === 'fetch' ? 'Source URL' : 'Search query'), el('strong', null, m.query));
       card.append(query);
     }
     const claim = [m.competitorName, m.claimedPriceCents != null ? money(m.claimedPriceCents, 'EUR') : null].filter(Boolean).join(' · ');

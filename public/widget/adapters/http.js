@@ -122,10 +122,10 @@ function parseActivity(msg) {
 }
 
 function marketEvent(id, all, details) {
-  // One row per seller and price: a brief can list the same offer more than once.
+  // Keep each cited link in structured activity; preserve legacy offer deduplication.
   const seenRows = new Set();
   const prices = all.filter((c) => {
-    const k = `${c.competitorName}|${c.priceCents}`;
+    const k = `${c.competitorName}|${c.priceCents}|${details ? c.sourceUrl : ""}`;
     return seenRows.has(k) ? false : seenRows.add(k);
   });
   return {
