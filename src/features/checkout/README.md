@@ -18,7 +18,7 @@ Each product has a stable Creem `external_id` (`arctic-express-<local product id
 
 ## Run a checkout and webhook locally
 
-1. Start the app: `npm run dev`.
+1. Set `CHECKOUT_RETURN_ORIGIN` to the app's public origin and run `npm run dev`. New checkouts return to `/deal/<deal-id>`, which polls until the webhook confirms payment.
 2. Complete a negotiation until it has a pending deal and checkout link.
 3. Use the test card `4111 1111 1111 1111` with any future expiry and CVC on the hosted Creem checkout.
 4. To receive real Creem webhook events on a local server, start either tunnel:
