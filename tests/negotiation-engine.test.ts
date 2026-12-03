@@ -9,6 +9,7 @@ import { NEGOTIATION_TOOLS } from "@/lib/contract";
 import { openDb, type Db } from "@/lib/db";
 import { seedDemoStore } from "@/lib/db/seed";
 import { NotImplementedError } from "@/lib/http";
+import { parseNegotiationResearch } from "@/lib/negotiation-research";
 import {
   createModelClientFromEnv,
   createNegotiationEngine,
@@ -102,6 +103,10 @@ const dealCount = (): number => (db.prepare("SELECT COUNT(*) AS n FROM deals").g
 const sellerTexts = (view: NegotiationView): string[] =>
   view.messages.filter((m) => m.role === "seller").map((m) => m.text);
 const lastSeller = (view: NegotiationView): string => sellerTexts(view).at(-1)!;
+const researchEvents = (view: NegotiationView) => view.messages
+  .filter((message) => message.role === "system")
+  .map((message) => parseNegotiationResearch(message.text))
+  .filter((event) => event !== null);
 
 beforeEach(() => {
   db = openDb(":memory:");
@@ -672,10 +677,34 @@ describe("services that are not built yet", () => {
     const view = await engine.postBuyerMessage(await open(engine), { text: "NordShop has it at 59." });
     expect(model.lastToolResults()).toEqual([{ found: false }]);
     expect(lastSeller(view)).toBe("I could not verify that offer. My price is €89.00.");
-    expect(view.messages.filter((m) => m.role === "system")).toHaveLength(0);
+    const [running, failed] = researchEvents(view);
+    expect(running).toMatchObject({ kind: "researching", provider: "Keenable" });
+    expect(failed).toMatchObject({ kind: "research_result", status: "failed", reason: "The Keenable lookup did not complete." });
   });
 
-  it("shows a verified competitor price with its source in a server message", async () => {
+  it("starts with sourced prices from an available cached brief without calling the market", async () => {
+    const checkedAt = "2026-12-03T10:00:00.000Z";
+    const market = {
+      checkCompetitorClaim: vi.fn(notBuiltMarket.checkCompetitorClaim),
+      getCachedMarketBrief: () => ({
+        id: "brief_demo", productId: BASE_LAYER, summary: "Cached evidence", fetchedAt: checkedAt,
+        competitorPrices: [{
+          id: "price_demo", productId: BASE_LAYER, title: "Merino base layer",
+          competitorName: "NordShop", priceCents: 9400, currency: "EUR" as const, fetchedAt: checkedAt,
+          sourceUrl: "https://nordshop.example/base-layer?ref=discarded#product",
+        }],
+      }),
+    };
+    const engine = engineWith(scriptedModel([]).client, { market });
+    const view = await engine.startNegotiation({ productId: BASE_LAYER, buyerKind: "agent", channel: "mcp" });
+    expect(market.checkCompetitorClaim).not.toHaveBeenCalled();
+    expect(researchEvents(view)).toEqual([{
+      kind: "market_brief", provider: "Keenable",
+      sources: [{ competitorName: "NordShop", priceCents: 9400, sourceUrl: "https://nordshop.example/base-layer" }],
+    }]);
+  });
+
+  it("persists a running search before calling Keenable, then shows the verified price and source", async () => {
     const found: CompetitorClaimResult = {
       found: true,
       competitorName: "NordShop",
@@ -689,13 +718,56 @@ describe("services that are not built yet", () => {
       say("NordShop sells it at €94.00 (https://nordshop.example/base-layer)."),
       say("I checked: NordShop sells it at €94.00, so €89.00 is the better deal."),
     ]);
-    const engine = engineWith(model.client, { market: { checkCompetitorClaim: async () => found } });
-    const view = await engine.postBuyerMessage(await open(engine), { text: "NordShop is cheaper." });
+    let whileRunning: NegotiationView | null = null;
+    const engine = engineWith(model.client, {
+      market: { checkCompetitorClaim: async () => {
+        whileRunning = await engine.getNegotiation(id);
+        return found;
+      } },
+    });
+    const id = await open(engine);
+    const view = await engine.postBuyerMessage(id, { text: "NordShop is cheaper." });
     expect(lastSeller(view)).toContain("€94.00");
     expect(lastSeller(view)).not.toMatch(URL_LIKE);
-    const source = view.messages.find((m) => m.role === "system")!;
-    expect(source.kind).toBe("text");
-    expect(source.text).toContain("https://nordshop.example/base-layer");
+    const [running, verified] = researchEvents(view);
+    expect(researchEvents(whileRunning!)).toEqual([running]);
+    expect(running).toMatchObject({
+      kind: "researching", provider: "Keenable", competitorName: "NordShop", operation: "search",
+      query: expect.stringContaining("at NordShop, EUR retail price."),
+    });
+    expect(verified).toMatchObject({
+      kind: "research_result", status: "found", id: expect.any(String),
+      sources: [{ competitorName: "NordShop", priceCents: 9400, sourceUrl: "https://nordshop.example/base-layer" }],
+    });
+    expect(verified).toHaveProperty("id", running && "id" in running ? running.id : undefined);
+    const source = view.messages.find((m) => m.role === "system" && m.text.startsWith("Price check:"));
+    expect(source?.text).toContain("https://nordshop.example/base-layer");
+    expect(model.seen()).not.toContain("Negotiation activity:");
+  });
+
+  it("persists a running lookup followed by a not-found result with the reason", async () => {
+    const model = scriptedModel([
+      call("check_competitor_claim", { competitorName: "NordShop", claimedPriceCents: 5900 }),
+      say("I could not verify that offer."),
+    ]);
+    let whileRunning: NegotiationView | null = null;
+    const engine = engineWith(model.client, {
+      market: { checkCompetitorClaim: async (_product, _claim, reportFailure) => {
+        whileRunning = await engine.getNegotiation(id);
+        reportFailure?.("no_eur_price");
+        return { found: false };
+      } },
+    });
+    const id = await open(engine);
+    const view = await engine.postBuyerMessage(id, { text: "NordShop has it at €59." });
+    const [running, missing] = researchEvents(view);
+    expect(researchEvents(whileRunning!)).toEqual([running]);
+    expect(running).toMatchObject({ kind: "researching", claimedPriceCents: 5900 });
+    expect(missing).toMatchObject({
+      kind: "research_result", status: "not_found", reason: "The competitor page did not show a price in EUR.",
+    });
+    expect(missing).toHaveProperty("id", running && "id" in running ? running.id : undefined);
+    expect(model.lastToolResults()).toEqual([{ found: false }]);
   });
 });
 

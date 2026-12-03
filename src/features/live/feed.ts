@@ -11,6 +11,7 @@
  * today, so they are not shown.
  */
 import type { BuyerKind, Cents, ConcessionKind, NegotiationChannel, NegotiationView } from "@/lib/contract";
+import { isNegotiationResearch, parseNegotiationResearch, publicResearchUrl, type ResearchSource } from "@/lib/negotiation-research";
 
 /** The shape of one MCP audit record. Mirrors `AuditEntry` in agent-access/audit.ts. */
 export interface LiveAuditEntry {
@@ -30,6 +31,8 @@ export type LiveEventKind =
   | "mcp_connected"
   | "mcp_call"
   | "claim_checked"
+  | "research"
+  | "seller_step"
   | "deal_agreed"
   | "checkout_pending"
   | "checkout_created"
@@ -41,6 +44,13 @@ export interface LiveMessage {
   at: string;
   role: "buyer" | "seller" | "system";
   text: string;
+}
+
+export interface LiveResearch {
+  status: "running" | "found" | "not_found" | "failed" | "brief";
+  sources: ResearchSource[];
+  lookup?: { query: string; operation: "search" | "fetch"; competitorName: string | null; claimedPriceCents: Cents | null };
+  reason?: string;
 }
 
 export interface LiveEvent {
@@ -57,6 +67,7 @@ export interface LiveEvent {
   count: number;
   /** An MCP call that has started and not answered yet. */
   running: boolean;
+  research?: LiveResearch;
 }
 
 export type LiveItem = LiveMessage | LiveEvent;
@@ -143,7 +154,7 @@ function event(
   at: string,
   kind: LiveEventKind,
   title: string,
-  extra: Partial<Pick<LiveEvent, "detail" | "code" | "link" | "running">> = {},
+  extra: Partial<Pick<LiveEvent, "detail" | "code" | "link" | "running" | "research">> = {},
 ): LiveEvent {
   return { type: "event", id, at, kind, title, detail: null, code: null, link: null, count: 1, running: false, ...extra };
 }
@@ -156,6 +167,9 @@ function threadItems(view: NegotiationView, checkoutUrls: ReadonlySet<string>): 
   const items: LiveItem[] = [];
   const { deal } = view;
   let dealShown = false;
+  let previousResearchFound = false;
+  const researchById = new Map<string, LiveEvent>();
+  const publicSources = (sources: ResearchSource[]) => sources.filter(({ sourceUrl }) => !checkoutUrls.has(sourceUrl));
   const pushDeal = () => {
     if (!deal || dealShown) return;
     dealShown = true;
@@ -169,6 +183,9 @@ function threadItems(view: NegotiationView, checkoutUrls: ReadonlySet<string>): 
   };
 
   for (const message of view.messages) {
+    // Successful checks retain a plain-text citation for older buyers.
+    const followsResearch = previousResearchFound;
+    previousResearchFound = false;
     // The deal is stored after the buyer's last message and before the seller's answer to it.
     if (deal && message.role !== "buyer" && message.createdAt >= deal.createdAt) pushDeal();
     if (deal && message.role === "buyer" && message.createdAt > deal.createdAt) pushDeal();
@@ -186,7 +203,47 @@ function threadItems(view: NegotiationView, checkoutUrls: ReadonlySet<string>): 
     } else if (message.kind === "payment_confirmed") {
       items.push(event(`msg:${message.id}`, message.createdAt, "payment_confirmed", "Payment confirmed", { detail: redactUrls(message.text) }));
     } else if (message.role === "system") {
+      if (isNegotiationResearch(message.text)) {
+        const activity = parseNegotiationResearch(message.text);
+        if (!activity) continue;
+        switch (activity.kind) {
+          case "researching": {
+            const { id, query, operation, competitorName, claimedPriceCents } = activity;
+            const step = event(`msg:${message.id}`, message.createdAt, "research", "Researching with Keenable", {
+              running: true,
+              research: { status: "running", sources: [], lookup: { query, operation, competitorName, claimedPriceCents } },
+            });
+            researchById.set(id, step);
+            items.push(step);
+            break;
+          }
+          case "research_result": {
+            const step = researchById.get(activity.id);
+            const sources = activity.status === "found" ? publicSources(activity.sources) : [];
+            previousResearchFound = activity.status === "found";
+            const status = previousResearchFound && sources.length === 0 ? "failed" : activity.status;
+            const reason = activity.status !== "found" ? activity.reason
+              : sources.length ? undefined : "No public source was available.";
+            const research = { status, sources, lookup: step?.research?.lookup, reason } satisfies LiveResearch;
+            const title = status === "found" ? "Keenable research" : "Could not verify this price";
+            if (step) Object.assign(step, { title, running: false, research });
+            else items.push(event(`msg:${message.id}`, message.createdAt, "research", title, { research }));
+            break;
+          }
+          case "market_brief":
+            items.push(event(`msg:${message.id}`, message.createdAt, "research", "Market brief used", {
+              research: { status: "brief", sources: publicSources(activity.sources) },
+            }));
+            break;
+          case "seller_step":
+            items.push(event(`msg:${message.id}`, message.createdAt, "seller_step", "Seller agent is checking: price guard"));
+            break;
+        }
+        continue;
+      }
+
       const check = PRICE_CHECK.exec(message.text);
+      if (check && followsResearch) continue;
       if (check) {
         items.push(
           event(`msg:${message.id}`, message.createdAt, "claim_checked", "Competitor claim checked with Keenable", {
@@ -353,9 +410,11 @@ export function buildLiveFeed(views: NegotiationView[], audit: LiveAuditEntry[],
   const calls = auditByNegotiation(views, audit);
   const checkoutUrls = new Set<string>();
   for (const { deal, messages } of views) {
-    if (deal?.checkoutUrl) checkoutUrls.add(deal.checkoutUrl);
-    for (const message of messages) {
-      if (message.checkoutUrl) checkoutUrls.add(message.checkoutUrl);
+    for (const url of [deal?.checkoutUrl, ...messages.map((message) => message.checkoutUrl)]) {
+      if (!url) continue;
+      checkoutUrls.add(url);
+      const publicUrl = publicResearchUrl(url);
+      if (publicUrl) checkoutUrls.add(publicUrl);
     }
   }
   const negotiations = views.map((view): LiveNegotiation => {

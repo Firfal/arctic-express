@@ -24,7 +24,7 @@
 import "server-only";
 import type { NegotiationService } from "@/lib/contract";
 import { createCheckoutForDeal } from "@/features/checkout";
-import { checkCompetitorClaim } from "@/features/market";
+import { checkCompetitorClaim, getCachedMarketBrief } from "@/features/market";
 import { createNegotiationEngine } from "./engine";
 import type { ModelClient } from "./model";
 import { createModelClientFromEnv } from "./model-env";
@@ -50,7 +50,10 @@ function defaultEngine(): NegotiationService {
   engine ??= createNegotiationEngine({
     getModel: () => (globalForEngine.__arcticNegotiationModel ??= createModelClientFromEnv()),
     checkout: { createCheckoutForDeal: (dealId) => createCheckoutForDeal(dealId) },
-    market: { checkCompetitorClaim: (productId, input) => checkCompetitorClaim(productId, input) },
+    market: {
+      checkCompetitorClaim: (productId, input, reportFailure) => checkCompetitorClaim(productId, input, reportFailure),
+      getCachedMarketBrief: (productId) => getCachedMarketBrief(productId),
+    },
     states: (globalForEngine.__arcticNegotiationStates ??= new Map()),
     productGuards: (globalForEngine.__arcticProductGuards ??= new Map()),
   });
