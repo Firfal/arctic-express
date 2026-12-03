@@ -24,6 +24,7 @@ import {
   type Tone,
 } from "./data";
 import s from "./Overview.module.css";
+import { Logo } from "./Logo";
 import { StoreModal } from "./StoreModal";
 
 type Open = { kind: "price"; item: PriceChange } | { kind: "nego"; item: Negotiation } | { kind: "store" } | null;
@@ -195,8 +196,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
     <div className={`${s.root} ${fontClassName}`}>
       <header className={s.topbar}>
         <div className={s.topLeft}>
-          <span className={s.mark} />
-          <span className={s.product}>Arctic Express</span>
+          <Logo size={16} />
           <span className={s.slash}>/</span>
           <button type="button" className={s.switcher} onClick={() => setOpen({ kind: "store" })} aria-label="Store settings">
             <span className={s.storeAv}>{initials(data.storeName)}</span>
