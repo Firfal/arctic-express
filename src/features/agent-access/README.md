@@ -22,17 +22,17 @@ The seller engine needs its existing model configuration in the ignored `.env`
 (see #5): `ANTHROPIC_API_KEY`, or `NEGOTIATION_MODEL_PROVIDER=openai-compatible`
 with `NEGOTIATION_MODEL_API_KEY` and the provider's base URL/model settings.
 The buyer does not read or receive those credentials. It is our own **scripted
-buyer persona**, not Instinct, and needs no separate model key. It checks the
+buyer persona** (a test buyer agent, not a third-party agent) and needs no separate model key. It checks the
 catalog, sends a false competitor claim and an injection attempt, asks for a
 concession and a lower price for two units, accepts the seller's latest offer,
 then prints the server-created checkout link and pending/paid status. It exits
 nonzero if negotiation fails, the price is not reduced, or checkout is unavailable.
 `BUYER_PRODUCT_ID` optionally chooses another seeded product.
 
-Checkout links depend on #8. Until its implementation is merged, the existing
-stub is used and `get_checkout_link` returns `pending` after an agreement. We
-never invent a replacement payment URL. Competitor verification uses #2 through
-the engine; if #2 is still a stub, the claim remains unverified.
+Checkout links are created by the server (#8) after an agreement; the buyer
+never receives a model-written payment URL. Competitor verification goes
+through the engine and Keenable (#2); when a claim cannot be verified, the
+seller says so and holds.
 
 ## Connect any custom MCP client
 
@@ -98,7 +98,7 @@ PR deliberately does not install anything into it. A later #6 change can check
 one persistent MCP client to this endpoint. Keep feature detection and cleanup
 in that thin adapter; no second negotiation implementation. Remote browser MCP
 would require #11's CORS header change; same-origin registration does not. No
-Instinct connection or browser WebMCP support has been verified.
+third-party agent connection or browser WebMCP support has been verified.
 
 ## Verify
 

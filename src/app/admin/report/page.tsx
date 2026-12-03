@@ -16,7 +16,7 @@ import { RunNowButton } from "@/features/daily-pricing/RunNowButton";
 // Prices and runs are read from the database at every request, never at build time.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Daily report · Arctic Express" };
+export const metadata: Metadata = { title: "Daily report · Sauna Shipper" };
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
@@ -179,7 +179,7 @@ export default function ReportPage() {
     <main className={styles.page}>
       <header className={styles.bar}>
         <div className={styles.brand}>
-          Arctic Express<span>Merchant</span>
+          Sauna Shipper<span>Merchant</span>
         </div>
         <nav className={styles.nav} aria-label="Admin">
           <Link href="/admin">Pricing rules</Link>

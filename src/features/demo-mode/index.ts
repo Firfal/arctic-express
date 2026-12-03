@@ -89,7 +89,7 @@ function replayHtml(reason: string): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>REPLAY | Arctic Express</title>
+  <title>REPLAY | Sauna Shipper</title>
   <style>
     :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101923; color: #eef5fb; }
     body { margin: 0; }
@@ -110,7 +110,7 @@ function replayHtml(reason: string): string {
   <main>
     <div class="replay-label"><span>REPLAY</span></div>
     <header>
-      <h1>Arctic Express rehearsal</h1>
+      <h1>Sauna Shipper rehearsal</h1>
       <p>${escapeHtml(reason)}. Archived Keenable data with scripted negotiation, test payment and merchant figures.</p>
     </header>
     ${sections}

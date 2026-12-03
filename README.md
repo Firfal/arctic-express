@@ -1,8 +1,28 @@
-# Arctic Express
+# Sauna Shipper
 
-Arctic Express is a pricing layer and an open negotiation agent for independent stores that use CREEM. Keenable finds comparable products and builds a market brief with competitor prices, source links and retrieval times. Shoppers can haggle with the seller agent in chat, and buyer agents can use the same negotiation over MCP. When both sides agree, the server creates a CREEM checkout at the agreed price and the buyer decides whether to pay.
+Sauna Shipper is a seller agent for small merchants who sell on Creem: it negotiates the price with each buyer, human or AI agent, and never sells below the floor the merchant set. When both sides agree, the server opens a Creem checkout at the agreed price, and the merchant sees what the market charges (via Keenable) next to what buyers actually accepted.
 
-Built for the NS27 Arctic Express hackathon, CREEM × Keenable track.
+**Try it:** https://16-192-65-16.sslip.io
+
+- Store with the negotiation chat: [`/store`](https://16-192-65-16.sslip.io/store)
+- Live feed of the negotiations: [`/live`](https://16-192-65-16.sslip.io/live)
+- Merchant area (`/admin`): behind a login.
+- To run it yourself, see [Run locally](#run-locally).
+
+Built at the NS27 Arctic Express hackathon, Creem × Keenable track.
+
+## Who it is for, and the price
+
+- **Customer:** the small merchant selling on Creem. Creem describes these merchants in one line: "I will put 100 euros and I will get zero sales." They pay for traffic and never learn whether the price lost the sale.
+- **Price:** 1% of each negotiated sale, nothing when nothing sells. This is a proposal to validate with pilot merchants.
+
+## What we measured
+
+- 45 attack messages on the live agent: best price €100 on a €79 floor.
+- 3 buyer agents at once closed their own deals.
+- The repricing rule passed 20,000 random cases without going under the floor.
+- Paid end to end: two deals paid with the Creem test card, each confirmed by the signed webhook.
+- `npm test`: 794 tests pass (800 in 32 files; 4 skipped, 2 marked as expected failures).
 
 ## How it works
 
@@ -11,20 +31,20 @@ Keenable → market brief → repricing run → merchant report
                ↓               ↓              ↑
 Chat / MCP → seller agent → price guard → SQLite deals and messages
                                   ↓               ↑
-                          CREEM test checkout → signed webhook
+                          Creem test checkout → signed webhook
 ```
 
 1. The merchant sets production cost, shipping cost and minimum margin for each product. The demo starts with a seeded catalog.
-2. **Run now** refreshes the Keenable evidence and moves list prices toward the competitor median, subject to a daily movement cap and the same floor used in negotiation. The report records each decision, its sources and the prices buyers accepted.
-3. The seller checks claims about cheaper competitors through Keenable. The server posts verified prices and their source links. The seller offers a concession before lowering the unit price.
-4. The server checks the agreed unit price, creates a CREEM test checkout and adds its link to the conversation. A person opens checkout and taps Pay. The verified payment event updates the deal and appears in the conversation.
+2. The daily run is started by a button today (**Run now**); there is no schedule yet. It refreshes the Keenable evidence and moves list prices toward the competitor median, subject to a daily movement cap and the same floor used in negotiation. The report records each decision, its sources and the prices buyers accepted.
+3. When a buyer says a competitor is cheaper, the seller checks the claim live through Keenable. The server posts the verified price and its source link. If it cannot verify the claim, it says so and holds; it never invents a competitor price. The seller offers a concession before lowering the unit price.
+4. The server checks the agreed unit price, creates a Creem test checkout and adds its link to the conversation. A person opens checkout and taps Pay. The verified payment event updates the deal and appears in the conversation.
 
 ## Security design
 
 - The floor is production cost plus shipping cost plus minimum margin. Server code enforces it for offers and SQLite enforces it for deals and list prices. Price tools return only accepted or refused. The model receives neither the floor nor its inputs.
 - Buyer messages are untrusted. Server policy controls discounts and limits repeated attempts to probe the floor. The engine reviews model replies before publishing them and blocks unapproved prices, recognizable refused figures and model-written links.
 - MCP sessions are bound to their connection. The audit log records call attempts and outcomes using opaque identifiers. SQLite stores negotiation messages and deal events.
-- CREEM webhook verification checks the raw-body signature. The payment handler checks the agreed total in cents and currency, and records event IDs to handle retries without duplicate confirmations.
+- Creem webhook verification checks the raw-body signature. The payment handler checks the agreed total in cents and currency, and records event IDs to handle retries without duplicate confirmations.
 
 ## Run locally
 
@@ -52,20 +72,22 @@ Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://lo
 | Seller model | `ANTHROPIC_API_KEY`, `NEGOTIATION_MODEL_PROVIDER`, `NEGOTIATION_MODEL_NAME`, `NEGOTIATION_MODEL_EFFORT`, `NEGOTIATION_MODEL_BASE_URL`, `NEGOTIATION_MODEL_API_KEY` |
 | Keenable | `KEENABLE_API_KEY` (optional), `KEENABLE_API_BASE` (optional) |
 | Optional market extraction model | `MARKET_MODEL_API_KEY`, `MARKET_MODEL_BASE_URL`, `MARKET_MODEL_NAME` |
-| CREEM test mode | `CREEM_TEST_API_KEY` or `CREEM_API_KEY`, plus `CREEM_WEBHOOK_SECRET` |
+| Creem test mode | `CREEM_TEST_API_KEY` or `CREEM_API_KEY`, plus `CREEM_WEBHOOK_SECRET` |
 | Merchant login | `ADMIN_PASSWORD`, `ADMIN_USER` (optional) |
 | Local overrides | `DATABASE_PATH`, `MCP_URL`, `MCP_AUDIT_PATH`, `BUYER_PRODUCT_ID` |
 
-The full walkthrough uses Keenable market research, CREEM checkout, the MCP buyer and the interactive demo store. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29).
+For the full walkthrough, link the seeded products to your Creem test store with `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`. For payment confirmations, expose `/api/creem/webhook` through a path-restricted tunnel and register the URL for `checkout.completed` in Creem test mode. Open the [demo store](http://localhost:3000/store?adapter=http), watch the [live feed](http://localhost:3000/live), or run `npm run buyer` in a second terminal for our own test buyer agent over MCP.
 
-With those changes present, link the seeded products to your CREEM test store using `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`. For payment confirmations, expose `/api/creem/webhook` through a path-restricted tunnel and register the URL for `checkout.completed` in CREEM test mode. Open the [demo store](http://localhost:3000/store?adapter=http) or run `npm run buyer` in a second terminal for the scripted MCP buyer.
-
-**Stack** · Next.js 16 App Router, React, TypeScript, Node.js, SQLite with better-sqlite3, CREEM and Keenable SDKs, Anthropic SDK or an OpenAI-compatible inference provider, MCP TypeScript SDK and Vitest.
+**Stack** · Next.js 16 App Router, React, TypeScript, Node.js, SQLite with better-sqlite3, Creem and Keenable SDKs, Anthropic SDK or an OpenAI-compatible inference provider, MCP TypeScript SDK and Vitest.
 
 ## What the demo uses
 
-The live path runs the repricing rule and seller decisions on the server, uses Keenable for market evidence and CREEM test mode for payment. The catalog and its costs are seeded. The buyer follows our own script. The merchant overview shows sample figures until it has matching market or negotiation data. Use the HTTP widget for a live take. The widget mock, where available, is a rehearsal fixture. The daily job runs from **Run now**. [Demo fixtures and limitations](FAKES.md).
+The live path runs the repricing rule and the seller decisions on the server, uses Keenable for market evidence and Creem test mode for payment. The catalog and its costs are seeded. The buyer agent in the demo is our own test buyer agent over MCP; any MCP client can use the same endpoint. The merchant overview shows sample figures (not measured results) until it has matching market or negotiation data; the page does not label them yet. The daily run is started by a button today. [Demo fixtures and limitations](FAKES.md).
 
-Voice agents, auctions, group buying and a full protocol specification are outside this prototype's scope.
+## Not built
 
-We want to define a negotiation protocol for agent purchases that CREEM could plug into its marketplace. Agreed offers and confirmed payments give merchants evidence of what buyers accept and what they actually pay.
+Scheduled daily runs, historical price trends, stock awareness, voice agents, auctions, group buying and a full protocol specification.
+
+## Next
+
+A negotiation protocol for agent purchases that Creem could plug into its marketplace: agreed offers and confirmed payments give merchants evidence of what buyers accept and what they actually pay.

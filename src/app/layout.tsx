@@ -6,8 +6,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "Arctic Express",
-  description: "A pricing layer for online stores: daily market pricing and open negotiation.",
+  title: "Sauna Shipper",
+  description: "A seller agent for small merchants on Creem: open price negotiation that never goes below the merchant's floor.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

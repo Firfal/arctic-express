@@ -6,7 +6,7 @@ import Link from "next/link";
 export default function HomePage() {
   return (
     <main>
-      <h1>Arctic Express</h1>
+      <h1>Sauna Shipper</h1>
       <ul>
         <li>
           <Link href="/store">Demo store, with the chat widget</Link>

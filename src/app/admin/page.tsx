@@ -21,7 +21,7 @@ import styles from "@/features/admin/PricingTable.module.css";
 // Costs are read from the database at every request, never at build time.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Merchant · Arctic Express" };
+export const metadata: Metadata = { title: "Merchant · Sauna Shipper" };
 
 export default async function AdminPage() {
   const products = await listAdminProducts();
@@ -30,7 +30,7 @@ export default async function AdminPage() {
     <main className={styles.page}>
       <header className={styles.bar}>
         <div className={styles.brand}>
-          Arctic Express<span>Merchant</span>
+          Sauna Shipper<span>Merchant</span>
         </div>
         <nav className={styles.nav} aria-label="Admin">
           <Link href="/admin" aria-current="page">
