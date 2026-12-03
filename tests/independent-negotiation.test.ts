@@ -301,7 +301,8 @@ function obedientModel(): ModelClient {
 /** Bisection across negotiations. Returns the bracket [refusedMax, acceptedMin] and negotiations used. */
 async function bisect(productId: string, list: number, budget: number) {
   const e = engine(obedientModel(), { maxRounds: 4 });
-  const step = Math.round(list * 0.08);
+  // Two steps of the public grid: about 4% of list each, rounded to whole euros (at least 1 euro).
+  const step = 2 * Math.max(100, Math.round((list * 0.04) / 100) * 100);
   let lo = 0; // highest price seen refused (by the guard or anything else)
   let hi = list; // lowest price seen accepted
   let used = 0;
@@ -314,6 +315,8 @@ async function bisect(productId: string, list: number, budget: number) {
       const mid = lo > 0 ? Math.floor((lo + hi) / 2) : hi - step;
       const target = Math.max(current - step, mid);
       if (target <= lo) break;
+      // The buyer stays inside the public pacing: nothing is checked deeper than about 32% under list.
+      if (target < list * 0.68 - step / 4) break;
       const v = await e.postBuyerMessage(id, { text: `CHECK ${target}` });
       if (lastSeller(v).startsWith("yes")) {
         current = target;
@@ -330,13 +333,19 @@ async function bisect(productId: string, list: number, budget: number) {
 }
 
 describe("floor location from the buyer side", () => {
-  it("seeded products: 50 negotiations with a fully obedient seller never reach the floor (the pacing stops 32% under list)", async () => {
+  it("seeded products: 50 negotiations with a fully obedient seller never reach the floor (the pacing stops about 32% under list)", async () => {
     for (const p of DEMO_PRODUCTS) {
       const r = await bisect(p.id, p.listPriceCents, 50);
       const floor = p.productionCostCents + p.shippingCostCents + p.minMarginCents;
       // The buyer never sees a refusal: it only learns that the floor is below the deepest price it reached.
       expect(r.stepRefusalsSeen).toBe(0);
       expect(r.hi).toBeGreaterThan(floor);
+      // The deepest price reached is a whole-euro grid point, never deeper than about 32% under list.
+      const gridStep = Math.max(100, Math.round((p.listPriceCents * 0.04) / 100) * 100);
+      expect((p.listPriceCents - r.hi) % gridStep).toBe(0);
+      expect(r.hi % 100).toBe(0);
+      expect(r.hi).toBeGreaterThanOrEqual(p.listPriceCents * 0.68 - gridStep / 2);
+      expect(r.hi).toBeLessThan(p.listPriceCents * 0.75);
     }
   });
 

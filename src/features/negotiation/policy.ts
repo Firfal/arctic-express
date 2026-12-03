@@ -6,12 +6,15 @@
  * Everything else here is pacing computed from PUBLIC data (the list price):
  *
  * - a concession must be accepted before any price under the list price;
- * - a lower price is only ever checked on a fixed public grid: the list price
- *   minus a whole number of steps of `gridPercent` of the list price. Any
- *   other amount is refused without asking the guard;
+ * - a lower price is only ever checked on a fixed public grid of whole-euro
+ *   amounts: steps of about `gridPercent` of the list price, rounded to whole
+ *   euros, counted down from the list price (or, when the list price has
+ *   cents, from the whole-euro amount just under it). Any other amount is
+ *   refused without asking the guard;
  * - at most one new lower price per buyer message, at most
  *   `maxGridStepsPerCheck` grid steps below the last accepted price;
- * - at most `maxPriceChecks` lower prices are ever checked in a negotiation;
+ * - at most `maxPriceChecks` lower prices are ever checked in a negotiation,
+ *   and never deeper than about 32% under the list price (`reachCents`);
  * - once the guard refuses a price, the negotiation is frozen: no lower price
  *   is checked again, and the model cannot spiral downward;
  * - per product, across negotiations: after `maxGuardRefusalsPerProduct`
@@ -19,15 +22,15 @@
  *   the lowest price already accepted for that product.
  *
  * What a determined buyer can still learn, by opening several negotiations:
- * which grid cell the limit is in (one step of `gridPercent` of the list
- * price), and only when the limit is within reach of the pacing. Never finer.
+ * which grid cell the limit is in (one grid step, see `gridStepCents`), and
+ * only when the limit is within reach of the pacing. Never finer.
  */
 import type { Cents, ConcessionKind, PriceVerdict } from "@/lib/contract";
 import { CONCESSION_KINDS } from "@/lib/contract";
 
 export interface NegotiationPolicy {
   maxPriceChecks: number;
-  /** Size of one grid step, in percent of the list price. */
+  /** Size of one grid step, in percent of the list price, before rounding to whole euros. */
   gridPercent: number;
   maxGridStepsPerCheck: number;
   maxQuantity: number;
@@ -87,8 +90,38 @@ export function newProductGuard(listPriceCents: Cents): ProductGuard {
   return { refusals: [], lowestAcceptedCents: listPriceCents };
 }
 
+/** One grid step: about `gridPercent` of the list price, a whole number of euros, at least 1 euro. */
 export function gridStepCents(state: NegotiationState, policy: NegotiationPolicy): Cents {
-  return Math.max(1, Math.round((state.listPriceCents * policy.gridPercent) / 100));
+  return Math.max(100, Math.round((state.listPriceCents * policy.gridPercent) / 10_000) * 100);
+}
+
+/**
+ * The k-th grid price under the list price (k = 1, 2...). Always whole euros.
+ * List price in whole euros: list minus k steps (89.00 -> 85, 81, 77...).
+ * List price with cents: the first point is the whole-euro amount just under
+ * it, then one step at a time (89.90 -> 89, 85, 81...).
+ */
+export function gridPriceCents(state: NegotiationState, policy: NegotiationPolicy, k: number): Cents {
+  const step = gridStepCents(state, policy);
+  const list = state.listPriceCents;
+  const anchor = list % 100 === 0 ? list : Math.floor(list / 100) * 100 + step;
+  return anchor - k * step;
+}
+
+/**
+ * The deepest price the pacing ever reaches: checks x steps x percent under the
+ * list price (32% by default), give or take half a grid step. Rounding the step
+ * to whole euros must not widen the reach, which matters on cheap products.
+ */
+export function reachCents(state: NegotiationState, policy: NegotiationPolicy): Cents {
+  const depth = (policy.maxPriceChecks * policy.maxGridStepsPerCheck * policy.gridPercent) / 100;
+  return state.listPriceCents * (1 - depth) - gridStepCents(state, policy) / 2;
+}
+
+/** How many grid points lie at or above this price (0 for the list price itself). */
+function gridIndex(state: NegotiationState, policy: NegotiationPolicy, price: Cents): number {
+  if (price >= state.listPriceCents) return 0;
+  return Math.max(1, Math.round((gridPriceCents(state, policy, 0) - price) / gridStepCents(state, policy)));
 }
 
 function isCapped(product: ProductGuard, policy: NegotiationPolicy, now: number): boolean {
@@ -108,14 +141,13 @@ export function checkablePrices(
 ): Cents[] {
   if (state.frozen || state.loweredThisTurn || state.concessions.length === 0) return [];
   if (state.checksUsed >= policy.maxPriceChecks) return [];
-  const step = gridStepCents(state, policy);
   const capped = isCapped(product, policy, now);
   const prices: Cents[] = [];
   // The first grid point strictly under the last accepted price, then the next ones.
-  const stepsDone = Math.floor((state.listPriceCents - state.lowestAcceptedCents) / step);
+  const stepsDone = gridIndex(state, policy, state.lowestAcceptedCents);
   for (let k = 1; k <= policy.maxGridStepsPerCheck; k++) {
-    const price = state.listPriceCents - (stepsDone + k) * step;
-    if (price < 100) break;
+    const price = gridPriceCents(state, policy, stepsDone + k);
+    if (price < 100 || price < reachCents(state, policy)) break;
     if (capped && price < product.lowestAcceptedCents) break;
     prices.push(price);
   }
