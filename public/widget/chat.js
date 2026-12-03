@@ -33,7 +33,7 @@ const state = {
   open: false, expanded: false, started: null, busy: 0,
   product: null, offer: null, checkout: null, payment: { status: 'none' }, market: null,
   log: [], seen: new Set(), cursor: 0, unread: 0, stop: null,
-  streams: new Map(), offerCards: new Map(), checkoutCard: null, typingEl: null
+  streams: new Map(), offerCards: new Map(), marketCards: new Map(), checkoutCard: null, typingEl: null
 };
 
 // ---- rendering -------------------------------------------------------------
@@ -105,36 +105,84 @@ function renderProduct(p) {
   return card;
 }
 
-function renderMarket(m) {
+function fillMarket(card, m) {
   const rows = m.competitors || [];
-  const card = el('div', 'research-card');
+  const researching = m.status === 'researching';
+  const brief = m.status === 'brief';
+  const failed = m.status === 'not_found' || m.status === 'failed';
+  card.classList.toggle('activity-card', !!m.status);
+  card.dataset.status = m.status || '';
+  card.replaceChildren();
+
   const head = el('div', 'research-head');
   const title = el('div', 'title');
-  title.append(icon('globe', 16), el('span', null, 'Market intelligence'));
-  const done = el('span', 'state');
-  done.append(icon('check', 12), `${rows.length} source${rows.length === 1 ? '' : 's'}`);
-  head.append(title, done);
-  const by = el('div', 'research-by');
-  if (m.provider === 'mock') by.textContent = 'Sample data · mock adapter';
-  else by.append('Powered by ', el('b', null, 'Keenable'), ' · live web prices');
-  card.append(head, by);
+  title.append(icon('globe', 16), el('span', null,
+    brief ? 'Market brief used' : m.status ? (researching ? 'Researching with Keenable' : 'Keenable research') : 'Market intelligence'
+  ));
+  const badge = el('span', 'state');
+  if (researching) {
+    const spinner = icon('loader-circle', 12);
+    spinner.classList.add('spin');
+    badge.append(spinner, 'Researching');
+  } else if (failed) {
+    badge.append('Unverified');
+  } else {
+    badge.append(icon('check', 12), `${rows.length} ${brief ? 'price' : 'source'}${rows.length === 1 ? '' : 's'}`);
+  }
+  head.append(title, badge);
+  card.append(head);
+
+  if (m.status && !brief) {
+    card.append(el('p', 'research-by', 'Seller agent is checking: competitor claim'));
+    if (m.query) {
+      const query = el('p', 'research-query');
+      query.append(el('span', null, m.operation === 'fetch' ? 'Source checked' : 'Search query'), el('strong', null, m.query));
+      card.append(query);
+    }
+    const claim = [m.competitorName, m.claimedPriceCents != null ? money(m.claimedPriceCents, 'EUR') : null].filter(Boolean).join(' · ');
+    if (claim) card.append(el('p', 'research-by', `Buyer claim: ${claim}`));
+  } else if (brief) {
+    const prices = rows.map((row) => row.priceCents).filter(Number.isFinite);
+    let summary = 'The cached Keenable brief has no verified prices.';
+    if (prices.length) {
+      const low = Math.min(...prices);
+      const high = Math.max(...prices);
+      const range = low === high ? money(low, 'EUR') : `${money(low, 'EUR')}–${money(high, 'EUR')}`;
+      summary = `Cached Keenable prices · ${range}`;
+    }
+    card.append(el('p', 'research-by', summary));
+  } else {
+    const by = el('div', 'research-by');
+    if (m.provider === 'mock') by.textContent = 'Sample data · mock adapter';
+    else by.append('Powered by ', el('b', null, 'Keenable'), ' · live web prices');
+    card.append(by);
+  }
+
+  if (failed) {
+    const note = el('p', 'research-note');
+    note.append(el('strong', null, 'Could not verify this price'));
+    if (m.reason) note.append(el('span', null, m.reason));
+    card.append(note);
+  }
   rows.forEach((c) => {
     const url = safeUrl(c.url);
     const row = el(url ? 'a' : 'div', 'market-row');
     if (url) { row.href = url; row.target = '_blank'; row.rel = 'noopener noreferrer'; }
     const left = el('div');
-    left.style.minWidth = '0';
     const name = el('p', 'name', c.seller || host(c.url));
     if (url) name.append(icon('arrow-up-right', 12));
     left.append(name);
-    if (c.title) left.append(el('p', 'what', c.title));
+    const detail = m.status && url ? host(url) : c.title;
+    if (detail) left.append(el('p', 'what', detail));
     row.append(left, el('span', 'amount', c.priceCents != null ? money(c.priceCents, c.currency) : '—'));
     card.append(row);
   });
-  const note = m.summary || (state.product && state.product.priceCents
-    ? `This store's list price is ${money(state.product.priceCents, state.product.currency)}.` : '');
-  if (note) card.append(el('div', 'research-note', note));
-  return card;
+
+  if (!m.status) {
+    const note = m.summary || (state.product && state.product.priceCents
+      ? `This store's list price is ${money(state.product.priceCents, state.product.currency)}.` : '');
+    if (note) card.append(el('div', 'research-note', note));
+  }
 }
 
 function fillOffer(card, o) {
@@ -285,6 +333,11 @@ function syncPayment() {
 // the reply stream and the poll can both deliver it.
 function applyEvent(ev) {
   if (!ev || !ev.type) return false;
+  if (ev.type === 'market' && ev.market.status === 'researching') {
+    const card = state.marketCards.get(ev.market.id);
+    // A GET response can return an earlier snapshot after the POST completed.
+    if (card && card.dataset.status !== 'researching') return false;
+  }
   if (ev.type === 'typing') { setTyping(!!ev.on); return false; }
   if (ev.type === 'message_delta') {
     if (state.seen.has(ev.messageId)) return false; // the full message already arrived
@@ -326,9 +379,27 @@ function applyEvent(ev) {
       state.product = ev.product;
       $('welcomeProduct').replaceChildren(renderProduct(ev.product));
       break;
-    case 'market':
-      state.market = ev.market;
-      append(renderMarket(ev.market));
+    case 'market': {
+      const market = ev.market;
+      let card = state.marketCards.get(market.id);
+      state.market = market;
+      if (card) {
+        fillMarket(card, market);
+        scrollDown();
+      } else {
+        card = el('div', 'research-card');
+        fillMarket(card, market);
+        if (market.id) state.marketCards.set(market.id, card);
+        append(card);
+      }
+      break;
+    }
+    case 'seller_step':
+      if (ev.step === 'price_guard') {
+        const step = el('p', 'seller-step');
+        step.append(icon('shield-check', 12), 'Seller agent is checking: price guard');
+        append(step);
+      }
       break;
     case 'offer': {
       const o = ev.offer;

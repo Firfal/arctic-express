@@ -40,7 +40,7 @@ const post = (ctx, path, body) =>
 
 // Per-negotiation memory: which messages the UI drew itself, and the market brief.
 const memory = new Map();
-const mem = (id) => memory.get(id) || memory.set(id, { echo: [], echoed: new Map(), brief: null, briefShown: false }).get(id);
+const mem = (id) => memory.get(id) || memory.set(id, { echo: [], echoed: new Map(), brief: null }).get(id);
 
 const storageKey = (ctx) => `nc:neg:${ctx.apiUrl}:${ctx.websiteId}:${ctx.sessionId}:${ctx.productId}`;
 function remember(ctx, id, token) {
@@ -87,9 +87,8 @@ function toCents(raw) {
   const n = Math.round(parseFloat(t) * 100);
   return Number.isFinite(n) ? n : null;
 }
-function inferOffer(text, product, brief) {
+function inferOffer(text, product, competitor) {
   const list = product.listPriceCents;
-  const competitor = new Set(brief ? brief.competitorPrices.map((c) => c.priceCents) : []);
   const prices = [];
   for (const match of text.matchAll(AMOUNT)) {
     const cents = toCents(match[1] || match[2] || '');
@@ -113,7 +112,16 @@ function inferOffer(text, product, brief) {
 
 const ASKS_MARKET = /competitor|compar|cheaper|elsewhere|other (?:store|shop|site|seller)s?|market price/i;
 
-function marketEvent(id, all) {
+// Structured activity is stored as system text alongside the transcript.
+const ACTIVITY_PREFIX = 'Negotiation activity: ';
+function parseActivity(msg) {
+  try {
+    const activity = JSON.parse(msg.text.slice(ACTIVITY_PREFIX.length));
+    return activity && typeof activity === 'object' ? activity : null;
+  } catch { return null; }
+}
+
+function marketEvent(id, all, details) {
   // One row per seller and price: a brief can list the same offer more than once.
   const seenRows = new Set();
   const prices = all.filter((c) => {
@@ -124,6 +132,7 @@ function marketEvent(id, all) {
     id, type: 'market',
     market: {
       provider: 'keenable',
+      ...details,
       competitors: prices.map((c) => ({ seller: c.competitorName, title: c.title, priceCents: c.priceCents, currency: c.currency, url: c.sourceUrl }))
     }
   };
@@ -159,9 +168,43 @@ function toEvents(view) {
   let standingOfferQuantity = null;
   let linkShown = false;
   let paymentShown = false;
+  let briefShown = false;
+  let checkedClaim = false;
+  let legacyPriceCheck = false;
+  const researchById = new Map();
+  const competitorPrices = new Set((m.brief?.competitorPrices || []).map((c) => c.priceCents));
 
   for (const msg of messages) {
-    if (msg.role === 'system' && msg.kind === 'checkout_link') {
+    const duplicatePriceCheck = legacyPriceCheck && msg.role === 'system' && msg.text.startsWith('Price check: ');
+    legacyPriceCheck = false;
+    if (duplicatePriceCheck) continue;
+
+    if (msg.role === 'system' && msg.text.startsWith(ACTIVITY_PREFIX)) {
+      const activity = parseActivity(msg);
+      if (!activity) continue;
+      if (activity.kind === 'researching') {
+        checkedClaim = true;
+        const { id, query, operation, competitorName, claimedPriceCents } = activity;
+        const details = { id, query, operation, competitorName, claimedPriceCents, status: 'researching' };
+        researchById.set(id, details);
+        events.push(marketEvent(msg.id, [], details));
+      } else if (activity.kind === 'research_result') {
+        checkedClaim = true;
+        const sources = activity.sources || [];
+        for (const source of sources) competitorPrices.add(source.priceCents);
+        events.push(marketEvent(msg.id, sources, {
+          ...researchById.get(activity.id), id: activity.id, status: activity.status, reason: activity.reason
+        }));
+        legacyPriceCheck = activity.status === 'found';
+      } else if (activity.kind === 'market_brief') {
+        briefShown = true;
+        const sources = activity.sources || [];
+        for (const source of sources) competitorPrices.add(source.priceCents);
+        events.push(marketEvent(msg.id, sources, { status: 'brief' }));
+      } else if (activity.kind === 'seller_step' && activity.step === 'price_guard') {
+        events.push({ id: msg.id, type: 'seller_step', step: 'price_guard' });
+      }
+    } else if (msg.role === 'system' && msg.kind === 'checkout_link') {
       if (dealOffer && !dealShown) { events.push(dealOffer); dealShown = true; }
       events.push(checkout(msg.id, msg.checkoutUrl));
       linkShown = true;
@@ -181,7 +224,7 @@ function toEvents(view) {
     } else if (msg.kind === 'market_evidence' && msg.competitorPrices) {
       // Proposed contract extension: the result of check_competitor_claim, as data.
       events.push(marketEvent(msg.id, msg.competitorPrices));
-      m.briefShown = true;
+      briefShown = true;
     } else {
       const ev = { id: msg.id, type: 'message', role: msg.role === 'buyer' ? buyerRole : msg.role, text: msg.text };
       if (msg.role === 'buyer') {
@@ -193,7 +236,7 @@ function toEvents(view) {
         if (m.echoed.has(msg.id)) ev.clientId = m.echoed.get(msg.id);
       }
       events.push(ev);
-      const inferred = msg.role === 'seller' && !deal && inferOffer(msg.text, product, m.brief);
+      const inferred = msg.role === 'seller' && !deal && inferOffer(msg.text, product, competitorPrices);
       // A quantity, once named, holds until the seller names another. The seller repeating
       // its standing price is not a new offer: the card already on screen stays the live one.
       if (inferred) {
@@ -216,10 +259,13 @@ function toEvents(view) {
       // Until evidence arrives as data: when the seller names a competitor from
       // the Keenable brief, show the brief's prices and source links once.
       // Same when the buyer asked about the market in the message being answered.
-      if (msg.role === 'buyer') askedMarket = ASKS_MARKET.test(msg.text);
-      if (msg.role === 'seller' && m.brief && !m.briefShown && (askedMarket || mentionsCompetitor(msg.text, m.brief))) {
+      if (msg.role === 'buyer') {
+        askedMarket = ASKS_MARKET.test(msg.text);
+        checkedClaim = false;
+      }
+      if (msg.role === 'seller' && m.brief && !briefShown && !checkedClaim && (askedMarket || mentionsCompetitor(msg.text, m.brief))) {
         events.push(marketEvent(`market:${negotiation.id}`, m.brief.competitorPrices));
-        m.briefShown = true;
+        briefShown = true;
       }
     }
   }
