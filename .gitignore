@@ -3,6 +3,11 @@
 !.env.example
 node_modules/
 dist/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+data/
 .venv/
 __pycache__/
 .DS_Store
