@@ -80,8 +80,8 @@ describe("public routes against a seeded database", () => {
     for (const p of body.products) expect(Object.keys(p).sort()).toEqual(allowed);
     const text = JSON.stringify(body);
     expect(text).not.toMatch(/cost|margin|floor/i);
-    // The demo floors (5300, 10500, 22000) and costs must not appear anywhere.
-    for (const n of [5300, 10500, 22000, 3200, 6800, 14500, 1500, 2500, 6000]) {
+    // The demo floors (5300, 10500, 7900) and costs must not appear anywhere.
+    for (const n of [5300, 10500, 7900, 3200, 6800, 5400, 1600, 2500]) {
       expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
     }
   });
@@ -160,7 +160,7 @@ describe("public routes against a seeded database", () => {
       const { GET } = await import("@/app/api/products/route");
       const text = await GET().text();
       expect(text).not.toMatch(/cost|margin|floor/i);
-      for (const n of [5300, 10500, 22000, 3200, 6800, 14500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
+      for (const n of [5300, 10500, 7900, 3200, 6800, 5400]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
     });
 
     it("OPTIONS preflight is not offered on the pricing routes", async () => {
