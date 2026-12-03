@@ -1,4 +1,4 @@
-# Chat widget and agent access (issues #6, #9, part of #7)
+# Chat widget and agent access (issues #6, #7, #9)
 
 The widget is an embeddable script, like Crisp: plain static files, no build step, no dependencies. Next.js serves them from `public/widget/` as they are, and any other site can load them from our host.
 
@@ -13,6 +13,7 @@ public/widget/demo/                a third-party store page with no backend (moc
 src/features/widget/ChatWidget.tsx        mounts the widget in a React page
 src/features/widget/BuyerAgentConsole.tsx scripted buyer agent for the demo (FAKES.md)
 src/app/store/page.tsx             the demo store, reads the catalog from SQLite
+src/features/agent-access/         MCP server for buyer agents, served at /api/mcp
 ```
 
 ## Run it
@@ -73,7 +74,30 @@ Also `open()`, `close()`, `toggle()`, `getState()`, `reset()`, `on(eventType, fn
 - **turn** = `{ negotiationId, reply, offer, market, checkout, payment }`: what the seller answered to this one input.
 - The API takes buyer input as text only, so `submitOffer` and `acceptOffer` are sent as a sentence ("I can offer €79.00 per unit for 2.").
 - When the browser has `navigator.modelContext.registerTool`, the loader registers the seven tools. **Not yet tested in a WebMCP-enabled browser.**
-- The **MCP server** (`/api/mcp`, tools `start_negotiation`, `send_message`, `get_negotiation`) is the rest of issue #7 and is not built here.
+- The MCP server is described in the next section.
+
+## Agent access over MCP (issue #7)
+
+`/api/mcp` is a stateless MCP Streamable HTTP endpoint (`src/features/agent-access/`), built with the official TypeScript SDK. It calls `startNegotiation`, `postBuyerMessage` and `getNegotiation` from `@/features/negotiation`: the same functions as the REST routes the widget uses.
+
+| Tool | Input | Output |
+|---|---|---|
+| `list_products` | none | `{ products }`, the public catalog |
+| `start_negotiation` | `productId`, `buyerLabel?` | `{ negotiationId, status, checkoutUrl, paymentStatus, view }` |
+| `send_message` | `negotiationId`, `text`, `clientMessageId?` | same |
+| `get_negotiation` | `negotiationId` | same |
+
+`view` is the `NegotiationView` of the contract. `checkoutUrl` and `paymentStatus` are read from it (the `checkout_link` message and the deal), for agents that do not want to parse the view. Negotiations opened here have `buyerKind: "agent"`, `channel: "mcp"`.
+
+Connect a buyer agent (Claude Code, for example):
+
+```json
+{ "mcpServers": { "store": { "type": "http", "url": "http://localhost:3000/api/mcp" } } }
+```
+
+Watch it live in the chat: open `/store?product=<productId>&negotiation=<negotiationId>`.
+
+Status: the endpoint answers and lists its tools; `list_products` works. The three negotiation tools return the "not implemented, see issue #5" tool error until the engine lands, then work with no change here. `list_products` is not in `MCP_BUYER_TOOLS` of the contract yet: an agent needs it to find a product id. Our own buyer agent over MCP (the demo fallback of #7) is not built yet.
 
 ## How the widget uses the contract
 
