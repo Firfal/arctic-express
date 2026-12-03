@@ -20,7 +20,8 @@ export interface TrendProvider {
 }
 
 export interface MarketListing extends CompetitorPrice {
-  provenance: "live" | "seeded";
+  /** Every listing was read from its source page during this run. There is no other kind. */
+  provenance: "live";
   trend: PriceTrend | null;
 }
 

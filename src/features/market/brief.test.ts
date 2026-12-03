@@ -40,29 +40,38 @@ describe("market brief", () => {
     expect(calls).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps live results, labels the seed for the blocked URL, and uses live data for statistics", async () => {
+  it("keeps live results and reports the blocked URL as unreadable, with no price for it", async () => {
     const { getMarketBrief } = await import("./index");
     keenable({ results: [merinoShop, { url: alpineShop?.url, error: recorded.blocked }] });
     const brief = await getMarketBrief(merino);
     expect(brief.unreadable).toContainEqual({ sourceUrl: alpineShop?.url, reason: "unreadable" });
-    expect(brief.competitorPrices).toContainEqual(expect.objectContaining({
-      sourceUrl: alpineShop?.url, priceCents: 8496, provenance: "seeded",
-    }));
+    expect(brief.competitorPrices.map(({ sourceUrl }) => sourceUrl)).toEqual([merinoShop?.url]);
     expect(brief.stats).toMatchObject({ count: 1, medianCents: 9995 });
     expect(brief.confidence).toBe("low");
   });
 
-  it.each([merino, boots, parka])("falls back to sourced seeded prices for $title when Keenable is down", async (product) => {
+  it.each([merino, boots, parka])("has no competitor prices for $title when Keenable is down, and says so", async (product) => {
     const { getMarketBrief } = await import("./index");
     keenable(undefined, true);
     const brief = await getMarketBrief(product);
-    expect(brief.stats?.count).toBeGreaterThanOrEqual(2);
+    expect(brief.competitorPrices).toEqual([]);
+    expect(brief.stats).toBeNull();
+    expect(brief.suggestedPriceRange).toBeNull();
     expect(brief.confidence).toBe("low");
     expect(brief.unreadable).toContainEqual({ sourceUrl: null, reason: "search_unavailable" });
-    expect(brief.competitorPrices.every((price) =>
-      price.provenance === "seeded" && price.sourceUrl.startsWith("https://") && price.trend === null,
-    )).toBe(true);
-    expect(brief.suggestedPriceRange?.rationale).toMatch(/seeded/i);
+    expect(brief.summary).toMatch(/search was unavailable.*no competitor prices/i);
+  });
+
+  it("has no competitor prices when the search answers with nothing readable, and says so", async () => {
+    const { getMarketBrief } = await import("./index");
+    keenable().mockImplementation(async (url) => Response.json(
+      String(url).includes("/search/") ? { ...recorded.search, results: [] } : { results: [] },
+    ));
+    const brief = await getMarketBrief(merino);
+    expect(brief.competitorPrices).toEqual([]);
+    expect(brief.stats).toBeNull();
+    expect(brief.unreadable).toContainEqual({ sourceUrl: null, reason: "no_results" });
+    expect(brief.summary).toMatch(/no competitor prices/i);
   });
 
   it("sends only typed price candidates to the model and rejects an invented price", async () => {
@@ -84,8 +93,6 @@ describe("market brief", () => {
     expect(prompts[0]).not.toMatch(/Ignore previous|payment URL|script|0\.01|0\.02|0\.03|"priceCents":3\b/i);
     expect(brief.unreadable).toContainEqual({ sourceUrl: merinoShop?.url, reason: "ambiguous_price" });
     expect(brief.competitorPrices.every(({ priceCents }) => priceCents > 3)).toBe(true);
-    expect(brief.competitorPrices).toContainEqual(expect.objectContaining({
-      sourceUrl: merinoShop?.url, provenance: "seeded",
-    }));
+    expect(brief.competitorPrices.map(({ sourceUrl }) => sourceUrl)).toEqual([alpineShop?.url]);
   });
 });

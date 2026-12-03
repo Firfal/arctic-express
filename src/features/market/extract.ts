@@ -38,6 +38,8 @@ function priceCandidates(content: string): PriceEvidence[] {
   for (const [position, raw] of cleanLines(content).slice(0, 120).entries()) {
     const line = raw.replace(/\*\*/gu, "").trim();
     if (/\b(?:recommended products?|related products?|people also bought|you may also like)\b/iu.test(line)) break;
+    // The product's own price comes first. Any heading after it opens another section (similar items, reviews).
+    if (candidates.length && /^#{1,6}\s/u.test(line)) break;
     if (/^(?:[-*]\s|\[)|\b(?:shipping|delivery|previous|lowest recent|starting at|installment)\b/iu.test(line)) continue;
     const current = line.match(CURRENT);
     const match = current ?? line.match(PRICE);
@@ -52,10 +54,10 @@ function priceCandidates(content: string): PriceEvidence[] {
       });
     }
   }
-  // Prefer an explicitly current price over a crossed-out or unlabelled amount.
-  const preferred = candidates.filter((candidate) => candidate.kind === "current");
-  const explicit = candidates.filter((candidate) => candidate.kind === "price");
-  const evidence = preferred.length ? preferred : explicit.length ? explicit : candidates;
+  // Prefer a labelled price over a crossed-out or unlabelled amount. Two different labelled
+  // prices stay in the evidence together, so the page is reported as ambiguous instead of guessed.
+  const labelled = candidates.filter((candidate) => candidate.kind !== "displayed");
+  const evidence = labelled.length ? labelled : candidates;
   return [...new Map(evidence.map((candidate) => [candidate.priceCents, candidate])).values()].slice(0, 8);
 }
 

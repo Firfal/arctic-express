@@ -4,9 +4,9 @@
     "title": "Merino base layer",
     "description": "Long-sleeve merino wool base layer, 200 g/m2.",
     "department": "outdoor clothing",
-    "offers": [
-      { "competitorName": "Äkäslompolo SportShop", "title": "Icebreaker 200 Oasis LS Crewe", "priceCents": 9995, "sourceUrl": "https://akaslompolosportshop.fi/en/product/icebreaker-mens-200-oasis-merino-wool-base-layer" },
-      { "competitorName": "Alpinstore", "title": "Icebreaker Merino 200 Oasis LS Crewe", "priceCents": 8496, "sourceUrl": "https://alpinstore.com/en/176923-mens-200-oasis-ls-crewe-icebreaker-black.html" }
+    "competitorUrls": [
+      "https://akaslompolosportshop.fi/en/product/icebreaker-mens-200-oasis-merino-wool-base-layer",
+      "https://alpinstore.com/en/176923-mens-200-oasis-ls-crewe-icebreaker-black.html"
     ]
   },
   {
@@ -14,9 +14,9 @@
     "title": "Insulated winter boots",
     "description": "Waterproof leather boots rated to -30 °C, removable felt liner.",
     "department": "winter footwear",
-    "offers": [
-      { "competitorName": "Äkäslompolo SportShop", "title": "SOREL Caribou Winter Boots", "priceCents": 18900, "sourceUrl": "https://www.akaslompolosportshop.fi/en/product/sorel-caribou-mens-shoes/" },
-      { "competitorName": "Halti", "title": "Mukluk IC Winter Boots Women's", "priceCents": 18000, "sourceUrl": "https://halti.com/products/mukluk-dx-ic-winter-boots-womens" }
+    "competitorUrls": [
+      "https://www.akaslompolosportshop.fi/en/product/sorel-caribou-mens-shoes/",
+      "https://halti.com/products/mukluk-dx-ic-winter-boots-womens"
     ]
   },
   {
@@ -24,9 +24,9 @@
     "title": "Arctic down parka",
     "description": "800-fill down parka with a storm hood, built for polar nights.",
     "department": "outdoor clothing",
-    "offers": [
-      { "competitorName": "The North Face", "title": "Men's Summit Pumori Down Parka", "priceCents": 48000, "sourceUrl": "https://thenorthface.com/en-fi/p/men-211701/men-s-summit-pumori-down-parka-NF0A8C90" },
-      { "competitorName": "Fjällräven", "title": "Fjällräven Polar Parka M", "priceCents": 84995, "sourceUrl": "https://fjallraven.com/eu/en-gb/men/jackets/winter-jackets/fjallraven-polar-parka-m" }
+    "competitorUrls": [
+      "https://thenorthface.com/en-fi/p/men-211701/men-s-summit-pumori-down-parka-NF0A8C90",
+      "https://fjallraven.com/eu/en-gb/men/jackets/winter-jackets/fjallraven-polar-parka-m"
     ]
   }
 ]

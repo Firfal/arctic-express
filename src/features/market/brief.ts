@@ -9,7 +9,6 @@ export const demoProducts = demoPrices.map(({ id, title, description, department
   id, title, description, category: department,
 }));
 
-const SEED_CAPTURED_AT = "2026-12-03T10:03:00.000Z";
 const CACHE_MS = 10 * 60 * 1000;
 const MAX_PAGES = 6;
 const noHistory: TrendProvider = { async getTrend() { return null; } };
@@ -90,31 +89,32 @@ async function observe(
   };
 }
 
-function summarize(live: MarketListing[], seeded: MarketListing[]): Pick<
+function summarize(live: MarketListing[], searched: boolean): Pick<
   MarketBriefDetails, "stats" | "suggestedPriceRange" | "summary" | "confidence"
 > {
-  const listings = live.length ? live : seeded;
-  const prices = listings.map(({ priceCents }) => priceCents).sort((a, b) => a - b);
+  const prices = live.map(({ priceCents }) => priceCents).sort((a, b) => a - b);
   const min = prices[0];
   const max = prices.at(-1);
   if (min === undefined || max === undefined) {
-    return { stats: null, suggestedPriceRange: null, summary: "No comparable EUR offers could be read.", confidence: "low" };
+    const summary = searched
+      ? "No comparable EUR offers could be read, so there are no competitor prices."
+      : "The live market search was unavailable, so there are no competitor prices.";
+    return { stats: null, suggestedPriceRange: null, summary, confidence: "low" };
   }
   const middle = Math.floor(prices.length / 2);
   const upper = prices[middle] ?? max;
   const median = prices.length % 2 ? upper : Math.round((upper + (prices[middle - 1] ?? min)) / 2);
   const sellers = new Set(live.map((listing) => listing.competitorName)).size;
-  const source = live.length ? "observed" : "seeded";
-  const evidence = `${prices.length} ${source} EUR ${prices.length === 1 ? "offer" : "offers"}`;
+  const evidence = `${prices.length} observed EUR ${prices.length === 1 ? "offer" : "offers"}`;
   const rationale = prices.length === 1
-    ? `There is only one ${source} offer. Use it as a starting reference and check more sellers before setting a price.`
+    ? "There is only one observed offer. Use it as a starting reference and check more sellers before setting a price."
     : `Start at the median of ${evidence}. The low and high prices bracket the available comparisons.`;
   return {
     summary: `${evidence} available. ${rationale}`,
     stats: { minCents: min, medianCents: median, maxCents: max, count: prices.length, currency: "EUR" },
     suggestedPriceRange: {
       lowCents: min, midCents: median, highCents: max, currency: "EUR", rationale,
-      sourceUrls: listings.map((listing) => listing.sourceUrl),
+      sourceUrls: live.map((listing) => listing.sourceUrl),
     },
     confidence: sellers >= 3 ? "high" : sellers >= 2 ? "medium" : "low",
   };
@@ -125,10 +125,6 @@ async function buildBrief(product: BriefProduct, trendProvider: TrendProvider): 
   const productKey = productId(product);
   const seed = demoPrices.find(({ id, title }) => id === product.id ||
     (!product.id && title.toLowerCase() === product.title.trim().toLowerCase()));
-  const fallback: MarketListing[] = (seed?.offers ?? []).map((offer) => ({
-    ...offer, id: randomUUID(), productId: productKey, currency: "EUR",
-    fetchedAt: SEED_CAPTURED_AT, provenance: "seeded", trend: null,
-  }));
   const unreadable: UnreadableSource[] = [];
   let found: string[] = [];
   try {
@@ -143,17 +139,16 @@ async function buildBrief(product: BriefProduct, trendProvider: TrendProvider): 
 
   const candidates = distinctUrls([
     ...(product.seededCompetitorUrls ?? []),
-    ...fallback.map((offer) => offer.sourceUrl),
+    // Known competitor pages are only addresses to read now. A price counts only if this run read it.
+    ...(seed?.competitorUrls ?? []),
     ...found,
   ]);
   const observation = await observe(product, candidates, client, false, trendProvider);
-  const liveKeys = new Set(observation.live.map((offer) => urlKey(offer.sourceUrl)));
-  const seeded = fallback.filter((offer) => !liveKeys.has(urlKey(offer.sourceUrl)));
   return {
     id: randomUUID(), productId: productKey, fetchedAt: new Date().toISOString(),
-    competitorPrices: [...observation.live, ...seeded],
+    competitorPrices: observation.live,
     unreadable: [...unreadable, ...observation.unreadable],
-    ...summarize(observation.live, seeded),
+    ...summarize(observation.live, !unreadable.some(({ reason }) => reason === "search_unavailable")),
   };
 }
 

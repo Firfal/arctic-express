@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { z } from "zod";
 import { GET as getMarketBriefRoute } from "@/app/api/market-briefs/[productId]/route";
 import { POST as postOnboardingRoute } from "@/app/api/onboarding/route";
+import { getReportView, runPricing } from "@/features/daily-pricing";
 import { getDb } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 import { seedDemoStore } from "@/lib/db/seed";
@@ -159,7 +160,7 @@ describe("market service acceptance", () => {
       .toEqual({ found: false });
   });
 
-  it("checks a claim with a fresh fetch and never uses an unavailable seeded listing as proof", async () => {
+  it("checks a claim with a fresh fetch and has no price at all for a known page it cannot read", async () => {
     let livePriceAvailable = false;
     const pageReads = provider({
       page(url) {
@@ -168,10 +169,10 @@ describe("market service acceptance", () => {
         };
       },
     });
-    const seededBrief = await refreshMarketBrief(demoMerinoId);
-    expect(seededBrief.competitorPrices).toContainEqual(expect.objectContaining({
-      sourceUrl: alpinstoreUrl, provenance: "seeded",
-    }));
+    const emptyBrief = await refreshMarketBrief(demoMerinoId);
+    expect(emptyBrief.competitorPrices).toEqual([]);
+    expect(emptyBrief.unreadable).toContainEqual({ sourceUrl: alpinstoreUrl, reason: "unreadable" });
+    expect(await getMarketBrief(demoMerinoId)).toEqual(emptyBrief);
 
     const claim = { url: alpinstoreUrl, claimedPriceCents: 1099 };
     expect(await checkCompetitorClaim(demoMerinoId, claim)).toEqual({ found: false });
@@ -185,5 +186,39 @@ describe("market service acceptance", () => {
       { url: alpinstoreUrl, maxAgeHours: 0 },
       { url: alpinstoreUrl, maxAgeHours: 0 },
     ]);
+  });
+
+  it("leaves every price alone and records no market data when the network is cut during a pricing run", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    const priceOf = () => getProduct(demoMerinoId)?.listPriceCents;
+    const before = priceOf();
+    const report = await runPricing({ db: getDb() });
+    expect(report.status).toBe("completed");
+    expect(report.changes).toEqual([]);
+    expect(report.competitorPrices).toEqual([]);
+    expect(priceOf()).toBe(before);
+    const decisions = getReportView(getDb()).latest?.decisions ?? [];
+    expect(decisions.length).toBeGreaterThan(0);
+    for (const decision of decisions) {
+      expect(decision.reason).toMatch(/^No market data/);
+      expect(decision.sources).toEqual([]);
+      expect(decision.newPriceCents).toBe(decision.oldPriceCents);
+    }
+  });
+
+  it("keeps known competitor pages out of the prices unless this run read them, even when the search answers", async () => {
+    const liveUrl = "https://shop-a.example.com/products/merino-base-layer";
+    provider({
+      results: [{ url: liveUrl, title: "Merino base layer" }],
+      page(url) {
+        if (url === liveUrl) return { title: "Merino base layer", content: "Price: €95.00" };
+      },
+    });
+    const brief = await refreshMarketBrief(demoMerinoId);
+    expect(brief.competitorPrices.map(({ sourceUrl, priceCents }) => [sourceUrl, priceCents])).toEqual([[liveUrl, 9500]]);
+    expect(brief.stats).toMatchObject({ count: 1, medianCents: 9500 });
+    expect(brief.suggestedPriceRange?.sourceUrls).toEqual([liveUrl]);
   });
 });
