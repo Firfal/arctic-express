@@ -56,7 +56,7 @@ export function RunNowButton() {
         {state.kind === "running" && "Checking competitor prices for every product."}
         {state.kind === "done" && state.message}
         {state.kind === "error" && state.message}
-        {state.kind === "idle" && "Runs every morning. Press to run it now."}
+        {state.kind === "idle" && "No schedule yet. Press to run it now."}
       </p>
     </div>
   );

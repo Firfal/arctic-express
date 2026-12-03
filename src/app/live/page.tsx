@@ -6,7 +6,7 @@
 import type { Metadata } from "next";
 import { LiveFeed } from "@/features/live/LiveFeed";
 
-export const metadata: Metadata = { title: "Live · Arctic Express" };
+export const metadata: Metadata = { title: "Live · Sauna Shipper" };
 
 export default function LivePage() {
   return <LiveFeed />;

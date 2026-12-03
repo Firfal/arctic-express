@@ -1,6 +1,6 @@
 # demo-store
 
-Joulu & Co., the fake online store of the demo (issue #9): one product, a deluxe velvet Santa Claus suit, and the negotiation chat bubble of issue #6. Built on Quentin's static store base ("Square desk"). The whole site is in English.
+Joulu & Co., the fake online store of the demo (issue #9): one product, a deluxe velvet Santa Claus suit, and the negotiation chat bubble of issue #6. Built on a static store base ("Square desk"). The whole site is in English.
 
 - From the repository root, run `npm run db:seed`, link the catalog with `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`, then run `npm run dev`.
 - Open `/store/santa-suit.html` for Joulu & Co., or `/store/square/` for the original Square desk storefront.

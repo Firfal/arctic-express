@@ -124,7 +124,7 @@ export function StoreModal({
             ))}
           </div>
         ))}
-        <div className={m.navFoot}>Arctic Express · Growth plan</div>
+        <div className={m.navFoot}>Sauna Shipper · 1% of negotiated sales</div>
       </nav>
 
       <div className={m.body}>
@@ -159,7 +159,7 @@ export function StoreModal({
               <Row title="Time zone" sub="Times on the dashboard and the daily run">
                 <span className={m.val}>{store.timeZone.replace("_", " ")}</span>
               </Row>
-              <Row title="Plan" sub={`Growth · €199 / month · ${revenue30} from negotiations in 30 days`}>
+              <Row title="Plan" sub={`1% of each negotiated sale, nothing when nothing sells · ${revenue30} from negotiations in 30 days`}>
                 <Pill tone="on">Active</Pill>
               </Row>
             </div>
@@ -169,7 +169,7 @@ export function StoreModal({
         {tab === "pricing" && (
           <>
             <h2 className={m.h2}>Pricing agent</h2>
-            <div className={m.sec}>Every morning</div>
+            <div className={m.sec}>Started by a button today</div>
             <div className={m.card}>
               <Row title="Daily repricing" sub={lastRunLabel ? `Last run at ${lastRunLabel}` : "No run yet"}>
                 <Pill tone="on">On</Pill>

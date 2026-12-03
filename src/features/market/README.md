@@ -19,5 +19,5 @@ The product ID overload reads the last cached brief in the current process. The 
 
 - Keenable works without a key. The SDK uses `KEENABLE_API_KEY` when supplied and respects the repo's `KEENABLE_API_BASE`.
 - Optional extraction model: set `MARKET_MODEL_API_KEY`, `MARKET_MODEL_BASE_URL` (defaults to `https://api.deepseek.com`) and `MARKET_MODEL_NAME` (defaults to `deepseek-chat`). For Verda, set its OpenAI-compatible base URL, key, and deployed model name. The model sees only numeric candidates and fixed labels when a page has conflicting prices. Without a configured model, an ambiguous live price is skipped and reported.
-- Trend data defaults to `null`. To add Keenable Time Machine, implement `TrendProvider.getTrend(offer)` and pass it to `createBriefLookup` in the market folder. Return a sourced historical EUR price, direction, percent change, and window length, or `null` if no comparison is available.
+- Historical price trends are not built: `trend` is always `null`. `TrendProvider` is an empty extension point.
 - Onboarding reads a seeded store from the public catalog, or reads up to three public product pages linked by the supplied store URL. New catalog products still need their pricing rules set by the merchant before negotiation.

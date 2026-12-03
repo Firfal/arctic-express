@@ -192,7 +192,7 @@ export function LiveFeed() {
     <main className={styles.page}>
       <header className={styles.bar}>
         <p className={styles.brand}>
-          Arctic Express <span>Live negotiations</span>
+          Sauna Shipper <span>Live negotiations</span>
         </p>
         <p className={styles.link} data-lost={lost} role="status">
           <span className={styles.dot} aria-hidden="true" />

@@ -1,58 +1,34 @@
-# Arctic Express submission
+# Sauna Shipper submission
 
-Submit on Iterate by **18:00 EET, 3 December 2026**. Record and upload the approximately two-minute YouTube demo by **17:00 EET**. Round 1 starts at **18:15 EET**, with 90 seconds to pitch and demo and 90 seconds for Q&A.
+Submission text for the NS27 Arctic Express hackathon (Creem × Keenable track), 3 December 2026.
 
-## Paste into Iterate
+## Short description
 
-Use this copy after rehearsing the Keenable, MCP, and CREEM flow on the submission revision. The release checks below identify the open dependencies.
+Sauna Shipper is a seller agent for small merchants who sell on Creem. It negotiates the price with each buyer, human or AI agent, never below the floor the merchant set, and opens a Creem checkout at the agreed price. The merchant sees the market price found with Keenable next to what buyers accepted.
 
-### Short description
+## Long description
 
-Arctic Express helps independent stores decide what to charge and save sales through negotiation. It checks competitor prices with Keenable, lets buyers and their agents negotiate within merchant limits, and opens a CREEM checkout at the agreed price. The merchant sees the recommended price next to what buyers accepted.
+Creem describes its small merchants in one line: "I will put 100 euros and I will get zero sales." They pay for traffic and only see the price they listed and whether someone bought. Sauna Shipper gives them two more pieces of evidence: sourced market prices and the prices buyers actually accept.
 
-### Long description
+Keenable search and page fetch produce a market brief per product, with competitor prices, links and retrieval times. The merchant starts a repricing run from the dashboard (the daily run is started by a button today; there is no schedule yet), inspects the evidence behind each decision and compares it with accepted prices. During a negotiation, when a buyer says a competitor is cheaper, the seller checks the claim live; if it cannot verify it, it says so and holds; it never invents a competitor price.
 
-An independent store owner can spend hours checking competitors and still only see the price they listed and whether someone bought. Arctic Express gives them two more pieces of evidence: sourced market prices and the prices buyers actually accept.
+A buyer can chat with the seller on the store page, or connect a buyer agent over MCP. The buyer agent in the demo is our own test buyer agent over MCP; any MCP client can use the same endpoint. The seller offers a concession first, then a price. Server code checks every offer against the merchant's floor and keeps the floor out of the model's context. Once both sides agree, the server creates a Creem test checkout at the agreed amount. A human pays, and a signed Creem webhook confirms the payment in the conversation.
 
-Keenable search and page fetch produce a product market brief with competitor prices, links and retrieval times. The merchant can run repricing from the dashboard, inspect the evidence behind the recommendation and compare it with accepted prices. During a deal, the seller checks a buyer's cheaper-price claim against the source before responding. Keenable Time Machine is a planned source for historical trends when data is available. The prototype exposes a provider hook for it.
+What we measured: 45 attack messages on the live agent: best price €100 on a €79 floor; 3 buyer agents at once closed their own deals; the repricing rule passed 20,000 random cases without going under the floor. Two deals were paid end to end with the Creem test card. `npm test` runs 794 passing tests.
 
-A buyer can chat with the seller or connect a buyer agent over MCP. The demo uses our own scripted buyer. The seller can offer a concession and propose a new price. Server code checks every offer against the merchant's limits and keeps the floor out of the model's context. Once both sides agree, the server creates a CREEM test checkout at the agreed amount. A human taps Pay, and a signed CREEM webhook confirms the payment in the conversation.
+Customer: the small merchant selling on Creem. Price: 1% of each negotiated sale, nothing when nothing sells. This is a proposal to validate with pilot merchants. Longer term, an open negotiation protocol could let Creem marketplace sellers answer buyer agents and learn what buyers are willing to pay. Agents do the legwork. Humans decide.
 
-We built this for independent stores that reprice by hand. Our proposed price is €199 per month. At €1 million in annual revenue, a two-point margin improvement would be worth €20,000 a year. That is an illustration of the value, and the dashboard distinguishes sample history from current results. Longer term, an open negotiation protocol could let CREEM marketplace sellers answer buyer agents and learn what buyers are willing to pay. Agents do the legwork. Humans decide.
+## Form fields
 
-## Form fields and dependencies
-
-- **Project** Arctic Express
-- **Track** CREEM × Keenable
+- **Project** Sauna Shipper
+- **Track** Creem × Keenable
 - **Repository** https://github.com/Firfal/arctic-express
-- **Demo video** Paste the YouTube URL after upload. Check that judges can open it in a signed-out browser.
-- **CREEM** Test checkout at the agreed amount, signed `checkout.completed` confirmation, and server-side amount and currency checks. Verify PR #19 on the submission revision and rehearse a test payment through the real webhook.
-- **Keenable** Sourced market brief and fresh competitor-claim verification. Verify PR #17 on the submission revision. Historical comparisons through Time Machine are future work.
-- **Demo surfaces** Verify the first-party MCP buyer from PR #24 and the widget from PR #29. PR #30 is a separate static storefront, so check the actual page used in the take. If the widget is unavailable, show the MCP console and describe only the buyer surface shown.
-- **Bonus tracks** The optional Verda-compatible inference path is in code. Confirm the demo actually uses it before claiming Verda. Boat VMs and AWS hosting are omitted.
+- **Hosted app** https://16-192-65-16.sslip.io (store `/store`, live feed `/live`, merchant area behind a login)
+- **Demo video** YouTube link, see the submission page.
+- **Creem** Test checkout at the agreed amount, signed `checkout.completed` confirmation, and server-side amount and currency checks.
+- **Keenable** Sourced market brief for each pricing run, and a live check of competitor claims during negotiation.
+- **Buyer agent** Our own test buyer agent over MCP (`npm run buyer`); any MCP client can use the same endpoint.
 
-## Public-release checklist
+## Not built
 
-- [ ] Verify which integration PRs are on the release revision. Rehearse the competitor check with a source, an agreed price, a signed payment confirmation and the report using that revision.
-- [ ] Confirm the project team is comfortable with the proposed MIT license and has permission to publish any third-party storefront assets included in the release.
-- [ ] Keep local `.env`, databases, audit logs, private browser tabs and credential screens out of the repository and recording.
-- [ ] Verify the repository and video are reachable in a signed-out session, paste the links and description into Iterate, and confirm submission before 18:00 EET.
-
-### History and private handoff review
-
-The read-only scan inspected patches for 64 unique commits across all local refs and 40 advertised GitHub branch and pull-request refs at the time of review. It checked credential patterns, known local credential values, store identifiers, emails, and environment-file paths. It found no matching local credential values or committed `.env` on the GitHub refs reviewed. Repeat the scan on the final refs after the integration merges.
-
-| File | Commit |
-| --- | --- |
-| `docs/ACCESS.md` | `886cdfc73ac2a369754b4b89abd30d4a1fef56a6` |
-
-The listed commit is a local stash and was unreachable from the advertised GitHub refs. Keep that stash local. If an affected ref must be retained for release, remove the entire file from history in a disposable copy that includes the ref, then re-add a reviewed public setup page if needed.
-
-```sh
-git filter-repo --sensitive-data-removal --no-fetch --force --invert-paths --path docs/ACCESS.md
-```
-
-- [x] `.gitignore` covers `.env` and its variants, and allows `.env.example`.
-- [x] `.env.example` has blank credential fields and two public API endpoint defaults. A strictly names-only template would also blank those two defaults.
-- [ ] Keep the untracked `BRIEFING.md` private. Keep the team access handoff private and retain only public setup instructions in a reviewed version of the tracked `docs/ACCESS.md`.
-- [ ] Review author and committer privacy before switching visibility. The reviewed GitHub history includes non-noreply email metadata. If contributors opt for replacement, prepare a private mailmap with their approved GitHub noreply addresses and apply it in an isolated mirror using `git filter-repo --force --mailmap /path/to/private-mailmap`.
+Scheduled daily runs, historical price trends, stock awareness, a third-party buyer agent connection, WebMCP in the page. See [FAKES.md](../FAKES.md) for what is seeded or scripted in the demo.

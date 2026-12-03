@@ -165,7 +165,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
     const items = byTone(tone);
     const first = items[0];
     const sub = !first
-      ? "None this morning"
+      ? "None in the last run"
       : tone === "held"
         ? `${first.product} · market below floor`
         : `${first.product} ${first.delta}${items.length > 1 ? ` · +${items.length - 1} more` : ""}`;
@@ -196,7 +196,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
       <header className={s.topbar}>
         <div className={s.topLeft}>
           <span className={s.mark} />
-          <span className={s.product}>Arctic Express</span>
+          <span className={s.product}>Sauna Shipper</span>
           <span className={s.slash}>/</span>
           <button type="button" className={s.switcher} onClick={() => setOpen({ kind: "store" })} aria-label="Store settings">
             <span className={s.storeAv}>{initials(data.storeName)}</span>
@@ -237,7 +237,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
           <div>
             <h1 className={s.h1}>Overview</h1>
             <div className={`${s.t4} ${s.pageSub}`}>
-              {data.dateLabel} · {data.lastRunLabel ? `Last run ${data.lastRunLabel}` : "No run yet"} · Runs every morning
+              {data.dateLabel} · {data.lastRunLabel ? `Last run ${data.lastRunLabel}` : "No run yet"} · Started with Run now
             </div>
           </div>
           <div className={s.actions}>
@@ -270,7 +270,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
           </div>
         </div>
 
-        <p className={s.sec}>This morning</p>
+        <p className={s.sec}>Last run</p>
         <div className={s.kpis}>
           <div className={s.kpi}>
             <div className={s.kpiN} style={{ color: "#F7F8F8" }}>{data.competitorsChecked}</div>
