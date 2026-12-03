@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatEuro, type LiveEvent, type LiveFeedResponse, type LiveItem, type LiveMessage, type LiveNegotiation, type LiveStatus } from "./feed";
+import { formatEuro, type LiveEvent, type LiveFeedResponse, type LiveItem, type LiveMessage, type LiveNegotiation, type LiveResearch, type LiveStatus } from "./feed";
 import styles from "./LiveFeed.module.css";
 
 const POLL_MS = 1000;
@@ -163,8 +163,72 @@ function Activity({ events }: { events: LiveEvent[] }) {
   );
 }
 
+const RESEARCH_STATUS: Record<LiveResearch["status"], string> = {
+  running: "Running",
+  found: "Verified",
+  not_found: "Unverified",
+  failed: "Unverified",
+  brief: "Cached · Keenable",
+};
+
+function ResearchCard({ title, research }: { title: string; research: LiveResearch }) {
+  const { status, lookup, sources, reason } = research;
+  const prices = sources.map((source) => source.priceCents);
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const claim = [lookup?.competitorName, lookup?.claimedPriceCents != null ? formatEuro(lookup.claimedPriceCents) : null]
+    .filter(Boolean).join(" · ");
+
+  return (
+    <li className={styles.research} data-status={status}>
+      <div className={styles.researchHead}>
+        <p className={styles.researchTitle}>
+          {status === "running" ? <span className={styles.researchSpinner} aria-hidden="true" /> : null}
+          {title}
+        </p>
+        <span className={styles.researchBadge}>{RESEARCH_STATUS[status]}</span>
+      </div>
+      {lookup ? (
+        <>
+          <p className={styles.researchStep}>Seller agent is checking: competitor claim</p>
+          <p className={styles.researchQuery}>
+            <strong>{lookup.operation === "fetch" ? "Page checked" : "Search query"}</strong>{" "}
+            {lookup.query || "No public lookup target"}
+          </p>
+          {claim ? <p className={styles.researchStep}>Buyer claim · {claim}</p> : null}
+        </>
+      ) : null}
+      {status === "brief" ? (
+        <p className={styles.researchStep}>
+          {sources.length} competitor {sources.length === 1 ? "price" : "prices"}
+          {sources.length ? ` · ${formatEuro(low)}${low === high ? "" : ` to ${formatEuro(high)}`}` : ""}
+        </p>
+      ) : null}
+      {reason ? <p className={styles.researchStep}>{reason}</p> : null}
+      {sources.length > 0 ? (
+        <ul className={styles.researchSources} aria-label="Cited sources">
+          {sources.map((source, index) => {
+            const domain = new URL(source.sourceUrl).hostname.replace(/^www\./, "");
+            const showDomain = source.competitorName.toLowerCase().replace(/^www\./, "") !== domain;
+            return (
+              <li key={`${source.sourceUrl}:${index}`}>
+                <a href={source.sourceUrl} target="_blank" rel="noreferrer">
+                  <strong>{source.competitorName} · {formatEuro(source.priceCents)}</strong>
+                  {showDomain ? <span>{domain}</span> : null}
+                  <span aria-hidden="true">↗</span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 function ItemRow({ item, negotiation, offer }: { item: LiveItem; negotiation: LiveNegotiation; offer?: number }) {
   if (item.type === "event") {
+    if (item.research) return <ResearchCard title={item.title} research={item.research} />;
     const title = item.kind === "checkout_created" && negotiation.agreedPriceCents !== null
       ? "Checkout link created by the server at the agreed price"
       : item.kind === "payment_confirmed" ? "Paid, confirmed by Creem" : item.title;
@@ -246,7 +310,8 @@ export function LiveFeed() {
   const lastMessage = thread.findLast(isChatMessage);
   const typing = !lost && selected?.status === "open" && lastMessage?.role === "buyer"
     && Date.parse(feed?.generatedAt ?? "") - Date.parse(lastMessage.at) < REPLY_WINDOW_MS;
-  const tail = thread.at(-1)?.id ?? "";
+  const lastItem = thread.at(-1);
+  const tail = lastItem ? `${lastItem.id}:${lastItem.type === "event" ? lastItem.research?.status ?? "" : ""}` : "";
   const itemCount = thread.length;
 
   // A new thread starts at its newest line.

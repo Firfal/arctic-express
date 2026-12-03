@@ -153,9 +153,16 @@ async function buildBrief(product: BriefProduct, trendProvider: TrendProvider): 
 }
 
 export function createBriefLookup(trendProvider: TrendProvider = noHistory) {
-  const cache = new Map<string, { startedAt: number; brief: Promise<MarketBriefDetails> }>();
+  const cache = new Map<string, {
+    startedAt: number;
+    brief: Promise<MarketBriefDetails>;
+    ready: MarketBriefDetails | null;
+  }>();
 
   return {
+    readResolved(id: string): MarketBriefDetails | null {
+      return cache.get(id)?.ready ?? null;
+    },
     async read(id: string): Promise<MarketBriefDetails | null> {
       return (await cache.get(id)?.brief) ?? null;
     },
@@ -163,7 +170,11 @@ export function createBriefLookup(trendProvider: TrendProvider = noHistory) {
       const key = productId(product);
       const existing = cache.get(key);
       if (!refresh && existing && Date.now() - existing.startedAt < CACHE_MS) return existing.brief;
-      const brief = buildBrief(product, trendProvider).catch((error: unknown) => {
+      const brief = buildBrief(product, trendProvider).then((value) => {
+        const entry = cache.get(key);
+        if (entry?.brief === brief) entry.ready = value;
+        return value;
+      }).catch((error: unknown) => {
         if (cache.get(key)?.brief === brief) cache.delete(key);
         throw error;
       });
@@ -171,38 +182,49 @@ export function createBriefLookup(trendProvider: TrendProvider = noHistory) {
         const first = cache.keys().next();
         if (!first.done) cache.delete(first.value);
       }
-      cache.set(key, { startedAt: Date.now(), brief });
+      cache.set(key, { startedAt: Date.now(), brief, ready: null });
       return brief;
     },
   };
 }
 
-export async function verifyCompetitor(
-  product: BriefProduct, input: CheckCompetitorClaimInput,
-): Promise<CompetitorClaimResult> {
-  const client = createKeenable();
+export function competitorLookup(product: BriefProduct, input: CheckCompetitorClaimInput) {
+  if (input.url) return { operation: "fetch", query: sourceUrl(input.url) ?? "" } as const;
   const label = textLabel(input.competitorName ?? "");
-  const url = input.url ? sourceUrl(input.url) : null;
+  return { operation: "search", query: label ? `${productQuery(product)} at ${label}, EUR retail price.` : "" } as const;
+}
+
+export type ClaimLookupFailure = "missing_target" | UnreadableSource["reason"];
+
+export async function verifyCompetitor(
+  product: BriefProduct, input: CheckCompetitorClaimInput, reportFailure?: (reason: ClaimLookupFailure) => void,
+): Promise<CompetitorClaimResult> {
+  const miss = (reason: ClaimLookupFailure): CompetitorClaimResult => {
+    reportFailure?.(reason);
+    return { found: false };
+  };
+  const lookup = competitorLookup(product, input);
+  if (!lookup.query) return miss("missing_target");
+  const client = createKeenable();
   let candidates: string[];
-  if (input.url) {
-    if (!url) return { found: false };
-    candidates = distinctUrls([url]);
+  if (lookup.operation === "fetch") {
+    candidates = distinctUrls([lookup.query]);
   } else {
-    if (!label) return { found: false };
     try {
-      const { results } = await client.search(`${productQuery(product)} at ${label}, EUR retail price.`, { maxResults: 4 });
+      const { results } = await client.search(lookup.query, { maxResults: 4 });
+      const label = textLabel(input.competitorName ?? "");
       const claimedSeller = words(label.split(".")[0] ?? label).join("");
-      if (!claimedSeller) return { found: false };
+      if (!claimedSeller) return miss("no_results");
       candidates = distinctUrls(results.map((result) => result.url)).filter((candidate) =>
         words(sellerName(candidate).split(".")[0] ?? "").join("") === claimedSeller,
       );
     } catch {
-      return { found: false };
+      return miss("search_unavailable");
     }
   }
-  const { live } = await observe(product, candidates, client, true);
+  const { live, unreadable } = await observe(product, candidates, client, true);
   const first = live[0];
-  if (!first) return { found: false };
+  if (!first) return miss(unreadable[0]?.reason ?? "no_results");
   const { competitorName, priceCents, currency, sourceUrl: citedUrl, fetchedAt } = first;
   return { found: true, competitorName, priceCents, currency, sourceUrl: citedUrl, fetchedAt };
 }

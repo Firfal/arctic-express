@@ -12,10 +12,12 @@
  */
 import "server-only";
 import type {
+  CheckCompetitorClaimInput,
   CheckoutService,
   CompetitorClaimResult,
   Deal,
-  MarketService,
+  MarketBrief,
+  Message,
   ModelToolDefinition,
   Negotiation,
   NegotiationService,
@@ -25,10 +27,15 @@ import type {
 } from "@/lib/contract";
 import { NEGOTIATION_TOOLS } from "@/lib/contract";
 import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
-import { getDb, type Db } from "@/lib/db";
+import { getDb, newId, type Db } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 import { NotImplementedError } from "@/lib/http";
+import {
+  encodeNegotiationResearch, isNegotiationResearch, publicResearchSource, publicResearchText,
+  publicResearchUrl, type NegotiationResearchEvent,
+} from "@/lib/negotiation-research";
 import { judgeOffer } from "@/lib/pricing/guard";
+import { describeCompetitorLookup, type ClaimLookupFailure } from "@/features/market";
 import { CONFIRMATION_REQUEST, readBuyerConsent } from "./consent";
 import {
   ModelNotConfiguredError,
@@ -80,7 +87,12 @@ export interface EngineOptions {
   /** Called once per buyer message. May throw `ModelNotConfiguredError`. */
   getModel: () => ModelClient;
   checkout: Pick<CheckoutService, "createCheckoutForDeal">;
-  market: Pick<MarketService, "checkCompetitorClaim">;
+  market: {
+    checkCompetitorClaim(
+      productId: string, input: CheckCompetitorClaimInput, reportFailure?: (reason: ClaimLookupFailure) => void,
+    ): Promise<CompetitorClaimResult>;
+    getCachedMarketBrief?(productId: string): MarketBrief | null;
+  };
   policy?: Partial<NegotiationPolicy>;
   /** Model calls per buyer message. */
   maxRounds?: number;
@@ -95,6 +107,20 @@ export interface EngineOptions {
 const MAX_BUYER_TEXT = 2000;
 const PENDING_LINK_TEXT = "Your payment link is being prepared. It will appear here in a moment.";
 const LINK_TEXT = "Your payment link is ready.";
+
+const CLAIM_FAILURES: Record<ClaimLookupFailure, { status: "not_found" | "failed"; reason: string }> = {
+  missing_target: { status: "not_found", reason: "The claim needs a competitor name or public product URL." },
+  search_unavailable: { status: "failed", reason: "Keenable search was unavailable." },
+  no_results: { status: "not_found", reason: "Keenable found no matching competitor listing." },
+  unreadable: { status: "failed", reason: "Keenable could not read the competitor page." },
+  no_eur_price: { status: "not_found", reason: "The competitor page did not show a price in EUR." },
+  ambiguous_price: { status: "not_found", reason: "The competitor page showed more than one possible price." },
+  unrelated_product: { status: "not_found", reason: "The competitor page did not match this product." },
+};
+
+function isResearchMessage(message: Message): boolean {
+  return message.role === "system" && (isNegotiationResearch(message.text) || message.text.startsWith("Price check:"));
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -137,7 +163,7 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     let state = states.get(negotiation.id);
     if (!state) {
       // Memory lost (server restart) in the middle of a chat: fail closed, no lower price is checked again.
-      state = newState(product.listPriceCents, history.length > 0);
+      state = newState(product.listPriceCents, history.some((message) => !isResearchMessage(message)));
       if (history.some((message) => message.role === "seller")) state.offer = null;
       states.set(negotiation.id, state);
     }
@@ -280,35 +306,60 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     return stored ? getDeal(db(), ctx.negotiation.id, ctx.product.id) : null;
   }
 
+  function recordResearch(negotiationId: string, activity: NegotiationResearchEvent): void {
+    insertMessage(db(), negotiationId, { role: "system", text: encodeNegotiationResearch(activity) });
+  }
+
   async function checkClaim(ctx: TurnContext, input: Record<string, unknown>): Promise<CompetitorClaimResult> {
     const claimed = input.claimedPriceCents;
+    const claim: CheckCompetitorClaimInput = {
+      competitorName: shortString(input.competitorName, 120),
+      url: shortString(input.url, 500),
+      claimedPriceCents: typeof claimed === "number" && Number.isInteger(claimed) && claimed > 0 ? claimed : undefined,
+    };
+    const lookup = describeCompetitorLookup(ctx.product, claim);
+    const safeUrl = lookup.operation === "fetch" ? publicResearchUrl(lookup.query) : null;
+    const query = safeUrl ? new URL(safeUrl) : null;
+    const id = newId("research");
+    const provider = "Keenable";
+    recordResearch(ctx.negotiation.id, {
+      kind: "researching", id, provider, operation: lookup.operation,
+      query: publicResearchText(query ? query.host + query.pathname : lookup.operation === "search" ? lookup.query : ""),
+      competitorName: claim.competitorName ? publicResearchText(claim.competitorName).slice(0, 120) : null,
+      claimedPriceCents: typeof claimed === "number" && Number.isSafeInteger(claimed) && claimed > 0 ? claimed : null,
+    });
+
+    let failure = lookup.query ? CLAIM_FAILURES.no_results : CLAIM_FAILURES.missing_target;
+    let result: CompetitorClaimResult;
     try {
-      const result = await options.market.checkCompetitorClaim(ctx.product.id, {
-        competitorName: shortString(input.competitorName, 120),
-        url: shortString(input.url, 500),
-        claimedPriceCents: typeof claimed === "number" && Number.isInteger(claimed) && claimed > 0 ? claimed : undefined,
+      result = await options.market.checkCompetitorClaim(ctx.product.id, claim, (reason) => {
+        failure = CLAIM_FAILURES[reason] ?? failure;
       });
-      if (
-        !result.found ||
-        !Number.isInteger(result.priceCents) ||
-        result.priceCents <= 0 ||
-        typeof result.competitorName !== "string" ||
-        !/^https?:\/\/\S+$/.test(String(result.sourceUrl))
-      ) {
-        return { found: false };
-      }
-      ctx.state.verifiedCompetitorPrices.add(result.priceCents);
-      // The source is shown by the server, not by the model: model text never carries a link.
-      insertMessage(db(), ctx.negotiation.id, {
-        role: "system",
-        text: `Price check: ${result.competitorName.slice(0, 120)} sells this at ${formatEuros(result.priceCents)}. Source: ${result.sourceUrl}`,
-      });
-      return result;
     } catch (error) {
-      // Not built yet (#2) or the search failed: the claim is unverified, and no price is invented.
-      if (!(error instanceof NotImplementedError)) console.error("[negotiation] claim check failed:", error);
+      if (!(error instanceof NotImplementedError)) console.error("[negotiation] claim check failed");
+      result = { found: false };
+      failure = { status: "failed", reason: "The Keenable lookup did not complete." };
+    }
+    if (!result.found) {
+      recordResearch(ctx.negotiation.id, { kind: "research_result", id, provider, ...failure });
       return { found: false };
     }
+    const source = publicResearchSource(result);
+    if (!source) {
+      recordResearch(ctx.negotiation.id, {
+        kind: "research_result", id, provider, status: "not_found", reason: "Keenable did not return verifiable price evidence.",
+      });
+      return { found: false };
+    }
+
+    ctx.state.verifiedCompetitorPrices.add(result.priceCents);
+    recordResearch(ctx.negotiation.id, { kind: "research_result", id, provider, status: "found", sources: [source] });
+    // The scripted buyer and rehearsal runner also consume this plain-text evidence.
+    insertMessage(db(), ctx.negotiation.id, {
+      role: "system",
+      text: `Price check: ${source.competitorName} sells this at ${formatEuros(source.priceCents)}. Source: ${source.sourceUrl}`,
+    });
+    return result;
   }
 
   /** Run one tool call. Never throws: anything malformed is refused. */
@@ -322,6 +373,7 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     switch (call.name) {
       case "propose_price":
         if (!input) return { content: JSON.stringify(refused) };
+        recordResearch(ctx.negotiation.id, { kind: "seller_step", step: "price_guard" });
         return verdict(proposePrice(ctx, input));
       case "offer_concession":
         if (!input) return { content: JSON.stringify(refused) };
@@ -462,6 +514,14 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       buyerLabel: shortString(input.buyerLabel, 80),
     });
     states.set(id, newState(product.listPriceCents));
+    const brief = options.market.getCachedMarketBrief?.(product.id);
+    if (brief) {
+      const sources = brief.competitorPrices.flatMap((price) => {
+        const source = publicResearchSource(price);
+        return source ? [source] : [];
+      });
+      if (sources.length) recordResearch(id, { kind: "market_brief", provider: "Keenable", sources });
+    }
     return loadView(db(), id)!;
   };
 
@@ -487,7 +547,7 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       const { negotiation, product } = view;
 
       // A retried POST adds nothing, unless the first attempt never got its answer.
-      const lastMessage = view.messages.at(-1);
+      const lastMessage = view.messages.findLast((message) => !isResearchMessage(message));
       const storedId = clientMessageId && getClientMessageId(db(), negotiationId, clientMessageId);
       if (storedId && lastMessage?.id !== storedId) return view;
 

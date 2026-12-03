@@ -172,6 +172,22 @@ a.market-row:hover { background: var(--secondary); }
 .market-row .amount { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .research-note { border-top: 1px solid var(--border); background: var(--secondary); padding: 10px 12px; font-size: 10px; line-height: 1.625; color: var(--muted-foreground); }
 
+/* Keenable claim checks use a persistent card that updates as research finishes. */
+.research-card.activity-card { border-color: color-mix(in oklab, var(--lavender) 50%, var(--border)); }
+.research-card.activity-card .research-head { align-items: flex-start; }
+.research-card.activity-card .state { flex: none; }
+.research-card[data-status="researching"] .state { color: var(--lavender-foreground); }
+.research-card:is([data-status="not_found"], [data-status="failed"]) .state { color: var(--muted-foreground); }
+.research-card.activity-card .research-by { font-size: 11px; overflow-wrap: anywhere; }
+.research-query { display: grid; gap: 2px; margin: 0 12px 8px; padding: 6px 8px; border-radius: 6px; background: var(--secondary); color: var(--muted-foreground); font-size: 10px; }
+.research-query strong { color: var(--foreground); font-size: 11px; font-weight: 500; overflow-wrap: anywhere; }
+.research-card.activity-card .market-row { margin: 0 12px 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.research-card.activity-card .market-row .name { overflow-wrap: anywhere; }
+.research-card.activity-card .market-row .amount { color: var(--foreground); }
+.research-note strong, .research-note span { display: block; }
+.research-note strong { color: var(--foreground); }
+.seller-step { align-self: center; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted-foreground); }
+
 /* Mixed in oklab: white has no hue of its own, and in oklch the tint drifts to pink. */
 .offer-card { background: color-mix(in oklab, var(--lavender) 15%, var(--card)); border: 1px solid color-mix(in oklab, var(--lavender) 65%, var(--border)); padding: 16px; border-radius: 8px; }
 .offer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; }
