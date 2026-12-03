@@ -8,7 +8,8 @@ Add a row every time you fake something.
 
 | What's faked | How | How we'd make it real |
 |---|---|---|
-| Merchant overview `/admin/overview` (all numbers, charts, negotiations, Keenable sources, agent activity) | Static demo data in `src/features/admin/overview/data.ts`; the "Run now" button there does nothing yet | Read the latest report from `@/features/daily-pricing`, negotiations and deals from the database, and call `POST /api/pricing/run` from the button |
+| Merchant overview `/admin/overview`, parts with no data yet | The page reads the database (`src/features/admin/overview/load.ts`): latest pricing run and its Keenable sources, negotiations, deals, payments; "Run now" calls `POST /api/pricing/run`. Until a run has competitor prices, the pricing half (KPIs, price chart, products) shows the sample in `data.ts`; until a negotiation exists, the negotiation half (list, revenue, buyer trends) does too | Nothing to change in the page: it switches to live data on its own once Keenable (#2) returns prices and the first negotiation is stored |
+| "Runs every morning" on the overview | The run only happens when someone presses "Run now" | A daily cron job per store (see below) |
 
 ## Probably faked (to confirm when built)
 
