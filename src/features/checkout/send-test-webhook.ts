@@ -12,8 +12,10 @@ if (!secret) throw new Error("Set CREEM_WEBHOOK_SECRET in .env.");
 const db = openDb(databasePath());
 async function main() {
 try {
-  const deal = db.prepare("SELECT creem_checkout_id FROM deals WHERE id = ?").get(dealId) as
-    | { creem_checkout_id: string | null }
+  const deal = db
+    .prepare("SELECT creem_checkout_id, quantity, agreed_price_cents, currency FROM deals WHERE id = ?")
+    .get(dealId) as
+    | { creem_checkout_id: string | null; quantity: number; agreed_price_cents: number; currency: string }
     | undefined;
   if (!deal?.creem_checkout_id) throw new Error("The deal does not have a Creem checkout yet.");
 
@@ -21,7 +23,20 @@ try {
     id: `evt_demo_${randomUUID()}`,
     eventType: "checkout.completed",
     created_at: Date.now(),
-    object: { id: deal.creem_checkout_id, object: "checkout", status: "completed" },
+    object: {
+      id: deal.creem_checkout_id,
+      object: "checkout",
+      status: "completed",
+      // The webhook refuses an event whose order does not match the deal.
+      order: {
+        object: "order",
+        amount: deal.agreed_price_cents * deal.quantity,
+        amount_paid: deal.agreed_price_cents * deal.quantity,
+        currency: deal.currency,
+        status: "paid",
+        type: "onetime",
+      },
+    },
   };
   const rawBody = JSON.stringify(event);
   const signature = createHmac("sha256", secret!).update(rawBody).digest("hex");

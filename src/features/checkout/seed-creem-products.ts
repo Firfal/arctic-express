@@ -1,7 +1,8 @@
-/** Create or update the three demo products in the Creem test store. */
+/** Link the three demo products to the Creem test store: reuse by external_id, create only if absent. */
 import "server-only";
 import { Creem } from "creem";
 import { databasePath, openDb } from "@/lib/db";
+import { linkCreemProducts } from "./creem-products";
 
 process.loadEnvFile();
 const apiKey = process.env.CREEM_TEST_API_KEY || process.env.CREEM_API_KEY;
@@ -12,33 +13,11 @@ const db = openDb(databasePath());
 
 async function main() {
 try {
-  const products = db
-    .prepare("SELECT id, name, description, list_price_cents, creem_product_id FROM products ORDER BY id")
-    .all() as {
-    id: string;
-    name: string;
-    description: string;
-    list_price_cents: number;
-    creem_product_id: string | null;
-  }[];
+  const count = (db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number }).n;
+  if (count !== 3) throw new Error(`Expected three seeded products; found ${count}.`);
 
-  if (products.length !== 3) throw new Error(`Expected three seeded products; found ${products.length}.`);
-
-  for (const product of products) {
-    if (product.creem_product_id) continue;
-    const result = await creem.products.create({
-      createProductRequestEntity: {
-        name: product.name,
-        description: product.description,
-        price: product.list_price_cents,
-        currency: "EUR",
-        billingType: "onetime",
-        externalId: `arctic-express-${product.id}`,
-      },
-    });
-    db.prepare("UPDATE products SET creem_product_id = ? WHERE id = ? AND creem_product_id IS NULL")
-      .run(result.result.id, product.id);
-    console.log(`Ready: ${product.id}`);
+  for (const product of await linkCreemProducts(db, creem)) {
+    console.log(`Ready: ${product.productId} (${product.outcome})`);
   }
 
   console.log("Creem test products are ready.");
