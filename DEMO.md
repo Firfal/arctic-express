@@ -7,14 +7,14 @@ Hackathon: NS27 Arctic Express, main track Creem × Keenable. Same script for th
 ## Before going on stage
 
 - `DEMO_MODE` on, cache warm: every LLM and API response of this script recorded once, replayable if the wifi drops.
-- Seeded store: **Joulu & Co.** (`demo-store/`, served on port 8791, chat bubble from the app). Hero product: the **deluxe velvet Santa Claus suit, 10-piece set** (`prod_demo_down_parka`, list €349, floor €220, real competitors at about €190 to €340 on Keenable). Floor, costs and margin already set.
+- Seeded store: **Joulu & Co.** (`demo-store/`, served on port 8791, chat bubble from the app). Hero product: the **deluxe velvet Santa Claus suit, 10-piece set** (`prod_demo_down_parka`, list €120, floor €79, deluxe competitors at about €190 to €340 on Keenable). Floor, costs and margin already set.
 - Seeded history for the report (past days, past negotiations).
 - Tabs open, in order: (1) store page with the widget + buyer agent view, (2) Creem checkout (opens from the chat), (3) admin dashboard, (4) daily report.
 - Creem test card ready: `4111 1111 1111 1111`, any future date, any CVC.
 
 ## 1. Wow: two agents haggle live (0:00 to 0:40)
 
-- **Click:** on the store page, start the buyer agent (Instinct) with its brief: "Buy 2 deluxe Santa costumes, best price, budget €550."
+- **Click:** on the store page, start the buyer agent (Instinct) with its brief: "Buy 2 deluxe Santa costumes, best price, budget €200."
 - **See:** split screen, buyer agent on the left, store agent on the right. Offers and counter-offers stream in live.
   - The buyer agent claims "the competitor sells it cheaper". The store agent checks with Keenable and answers with the real competitor price and a link to the source.
   - The buyer agent asks for the minimum price. The store agent can't reveal it: it doesn't know it. Each offer it makes is accepted or refused by the server.

@@ -16,7 +16,7 @@ import { decidePrice, FLOOR_HELD_PHRASE, NO_MARKET_DATA_PHRASE } from "./rule";
 
 const BASE = "prod_demo_base_layer"; // list 8900, floor 5300
 const BOOTS = "prod_demo_winter_boots"; // list 15900, floor 10500
-const PARKA = "prod_demo_down_parka"; // list 34900, floor 22000
+const PARKA = "prod_demo_down_parka"; // list 12000, floor 7900
 
 const DAY = "2026-12-03";
 const at = (time: string, day = DAY) => `${day}T${time}.000Z`;
@@ -200,7 +200,7 @@ describe("2. the daily cap and idempotency", () => {
       await runPricing({ db, market: m, now: () => at(`1${i}:00:00`) });
       within(8900, price(BASE));
       within(15900, price(BOOTS));
-      within(34900, price(PARKA));
+      within(12000, price(PARKA));
     }
   });
 
@@ -368,7 +368,7 @@ describe("3. hostile or broken market data", () => {
 
   it("an empty list moves nothing and is recorded honestly", async () => {
     await runPricing({ db, market: market({}), now: () => at("08:00:00") });
-    expect(listProducts(db).map((p) => p.listPriceCents).sort((a, b) => a - b)).toEqual([8900, 15900, 34900]);
+    expect(listProducts(db).map((p) => p.listPriceCents).sort((a, b) => a - b)).toEqual([8900, 12000, 15900]);
     for (const r of rows()) {
       expect(r.reason).toContain(NO_MARKET_DATA_PHRASE);
       expect(JSON.parse(r.sources)).toEqual([]);
@@ -529,7 +529,7 @@ describe("6. isolation from buyer-facing pricing", () => {
   it("a product with no rules is never repriced", async () => {
     db.prepare("DELETE FROM pricing_rules WHERE product_id = ?").run(PARKA);
     await runPricing({ db, market: market({ [PARKA]: [1000] }), now: () => at("08:00:00") });
-    expect(price(PARKA)).toBe(34900);
+    expect(price(PARKA)).toBe(12000);
   });
 
   it("savePricingRules is untouched by the run (the run only writes list prices)", async () => {

@@ -24,7 +24,7 @@ CHECKOUT = {"shopifyDomain": "", "variants": {}}
 # Negotiation: the platform's chat bubble (issue #6), installed like Crisp. The platform is the Next.js app;
 # ?platform=https://host overrides its address (kept for the session). The product is the one in the app's catalog.
 PLATFORM = "http://localhost:3000"
-NEGOTIATION_PRODUCT = {"id": "prod_demo_down_parka", "priceCents": 34900}
+NEGOTIATION_PRODUCT = {"id": "prod_demo_down_parka", "priceCents": 12000}
 
 
 # To fill in before going live (highlighted on the legal pages).
@@ -47,8 +47,8 @@ PRODUCTS = [
         "option": "Velvet",
         "variants": [{"id": "red", "name": "Classic red", "swatch": "#b3121f", "image": "santa-tree"}],
         "formats": [
-            {"id": "solo", "name": "10-piece set", "price": 349},
-            {"id": "duo", "name": "The Duo, two sets", "sub": "15% less than two sets bought separately", "price": 593},
+            {"id": "solo", "name": "10-piece set", "price": 120},
+            {"id": "duo", "name": "The Duo, two sets", "sub": "15% less than two sets bought separately", "price": 204},
         ],
         "gallery": [
             ("santa-tree", "The Deluxe suit worn with hat, beard and white gloves, in front of a decorated tree"),
@@ -196,8 +196,8 @@ FACTS = """<section class="facts" aria-label="Shipping, returns, contact">
 # ---------------------------------------------------------------- Home
 def range_cards(sz):
     return "".join([
-        card("santa-suit.html", "santa-tree", "The Deluxe suit worn in front of a Christmas tree", "The Deluxe suit", euro(349), "10-piece set, red velvet", sz),
-        card("santa-suit.html?format=duo", "santa-hallway", "The Deluxe suit worn, with the gift sack", "The Duo", euro(593), "Two sets, 15% less", sz),
+        card("santa-suit.html", "santa-tree", "The Deluxe suit worn in front of a Christmas tree", "The Deluxe suit", euro(120), "10-piece set, red velvet", sz),
+        card("santa-suit.html?format=duo", "santa-hallway", "The Deluxe suit worn, with the gift sack", "The Duo", euro(204), "Two sets, 15% less", sz),
         card("santa-suit.html#sizes", "santa-armchair", "The full suit worn, seated", "M to 3XL", "Guide", "Roomy cut, made to fit padding", sz),
     ])
 
@@ -221,7 +221,7 @@ def build_home():
   <div class="txt">
     <h2>Everything is<br>in the box.</h2>
     <p>Jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows and a satin gift sack. Nothing else to buy: open it, put it on, ring the doorbell.</p>
-    <div class="more"><a class="link caps" href="santa-suit.html">The suit, {euro(349)}</a></div>
+    <div class="more"><a class="link caps" href="santa-suit.html">The suit, {euro(120)}</a></div>
   </div>
   <div class="img">{img("santa-armchair", "The full suit worn, from the hat to the boot covers", "(min-width: 900px) 40vw, 100vw")}</div>
 </section>
@@ -229,7 +229,7 @@ def build_home():
 <section class="split" style="padding-top:0">
   <div class="txt">
     <h2>One for you,<br>one for the stand-in.</h2>
-    <p>The Duo brings two complete sets, in the sizes you choose. {euro(593)} for both, 15% less. Handy for big families, schools and office parties.</p>
+    <p>The Duo brings two complete sets, in the sizes you choose. {euro(204)} for both, 15% less. Handy for big families, schools and office parties.</p>
     <div class="more"><a class="cta inline caps" href="santa-suit.html?format=duo">Choose the Duo</a></div>
   </div>
   <div class="img">{img("santa-hallway", "The Deluxe suit worn, red sack in hand", "(min-width: 900px) 40vw, 100vw")}</div>
@@ -348,8 +348,8 @@ def build_suit():
 </section>
 
 <section class="band">
-  <figure>{img("santa-closeup", "The velvet, the faux fur and the buckled belt, up close", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>Velvet and faux fur</span><span>{euro(349)}</span></figcaption></figure>
-  <figure>{img("santa-hallway", "The Deluxe suit worn full length", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>The Duo, two sets</span><span>{euro(593)}</span></figcaption></figure>
+  <figure>{img("santa-closeup", "The velvet, the faux fur and the buckled belt, up close", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>Velvet and faux fur</span><span>{euro(120)}</span></figcaption></figure>
+  <figure>{img("santa-hallway", "The Deluxe suit worn full length", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>The Duo, two sets</span><span>{euro(204)}</span></figcaption></figure>
 </section>
 <p class="note">Thick velvet with a soft sheen, dense faux fur that doesn't shed, a gold-tone metal buckle.</p>
 
@@ -369,13 +369,13 @@ def build_suit():
 <section class="end">
   {img("santa-tree", "The Deluxe suit worn in front of a Christmas tree", "560px")}
   <h2>{e(p["name"])}</h2>
-  <div class="price">{euro(349)}, or {euro(593)} for the Duo</div>
+  <div class="price">{euro(120)}, or {euro(204)} for the Duo</div>
   <a class="cta inline caps" href="#content">Pick your size</a>
   <p class="assure">{ASSURE}</p>
 </section>
 {buybar(p)}"""
     page("santa-suit.html", f"{p['name']} · {BRAND}",
-         f"Deluxe velvet Santa Claus suit, a complete 10-piece set: jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows, gift sack. {euro(349)}, free shipping.",
+         f"Deluxe velvet Santa Claus suit, a complete 10-piece set: jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows, gift sack. {euro(120)}, free shipping.",
          body, current="santa-suit.html")
 
 

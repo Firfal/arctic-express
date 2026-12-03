@@ -46,16 +46,16 @@ export const DEMO_PRODUCTS = [
   {
     id: "prod_demo_down_parka",
     // Hero of the demo, sold on Joulu & Co. Never write "costume" here: the leak tests reject any "cost" in the public catalog.
-    // Market about €190 to €340 for deluxe velvet suits.
+    // Priced at €120, under the deluxe velvet suits on the market (about €190 to €340): room to move up.
     name: "Deluxe velvet Santa Claus suit, 10-piece set",
     description:
       "Adult Santa suit in plush velvet with white faux fur: jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows and gift sack. Sizes M to 3XL.",
     // Served by the demo store (demo-store/, port 8791): the chat shows it on the product card.
     imageUrl: "http://localhost:8791/assets/img/santa-tree-800.jpg",
-    listPriceCents: 34900,
-    productionCostCents: 14500,
-    shippingCostCents: 1500,
-    minMarginCents: 6000, // floor 22000
+    listPriceCents: 12000,
+    productionCostCents: 5400,
+    shippingCostCents: 900,
+    minMarginCents: 1600, // floor 7900
   },
 ] as const;
 
