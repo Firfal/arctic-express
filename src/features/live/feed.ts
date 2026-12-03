@@ -205,11 +205,11 @@ interface Call {
 }
 
 /**
- * Which MCP calls belong to which negotiation. The audit trail records the
- * buyer connection and the tool, not the negotiation, and names the negotiation only on a successful
- * `start_negotiation`. Audit lines written before that field existed are
- * matched by time, all starts taken in the order they happened. Each other
- * call of the same connection goes to the negotiation it started last.
+ * Which MCP calls belong to which negotiation. A completed audit line names
+ * its negotiation (`negotiationId`): the one `start_negotiation` created, or
+ * the `sessionId` of a call on a negotiation the connection owns. Lines written
+ * before that field existed are matched by time: starts in the order they
+ * happened, other calls to the negotiation their connection started last.
  */
 function auditByNegotiation(views: NegotiationView[], audit: LiveAuditEntry[]): Map<string, LiveEvent[]> {
   const result = new Map<string, LiveEvent[]>();
@@ -270,31 +270,43 @@ function auditByNegotiation(views: NegotiationView[], audit: LiveAuditEntry[]): 
       const negotiationId = owned.get(call.entry.callId);
       if (negotiationId) starts.push({ at: call.entry.at, negotiationId });
     }
-    const firstStart = starts[0];
-    if (!firstStart) continue;
+    const firstCall = list[0];
+    if (!firstCall) continue;
 
-    let first = true;
+    // Where each call goes: the negotiation its audit line names, else (older
+    // lines, or a call refused before it was tied to a negotiation) the one
+    // this same connection started last. Never another connection's thread.
+    const placed: { call: Call; negotiationId: string }[] = [];
     for (const call of list) {
-      let owner = firstStart;
-      for (const start of starts) if (start.at <= call.entry.at) owner = start;
-      const events = result.get(owner.negotiationId) ?? [];
-      if (first) {
-        first = false;
-        events.push(
-          event(`mcp:${buyerId}`, call.entry.at, "mcp_connected", "MCP session opened by a buyer agent", {
-            detail: "First tool call on this connection.",
-          }),
-        );
+      const named = call.entry.negotiationId;
+      let negotiationId = owned.get(call.entry.callId) ?? (named && mcpIds.has(named) ? named : undefined);
+      if (!negotiationId && !named) {
+        let owner = starts[0];
+        for (const start of starts) if (start.at <= call.entry.at) owner = start;
+        negotiationId = owner?.negotiationId;
       }
-      const failed = call.done && call.entry.outcome !== "ok";
+      if (negotiationId) placed.push({ call, negotiationId });
+    }
+
+    // The session is shown once on every negotiation this connection takes part in.
+    for (const negotiationId of new Set(placed.map((p) => p.negotiationId))) {
+      const events = result.get(negotiationId) ?? [];
       events.push(
+        event(`mcp:${buyerId}:${negotiationId}`, firstCall.entry.at, "mcp_connected", "MCP session opened by a buyer agent", {
+          detail: "First tool call on this connection.",
+        }),
+      );
+      result.set(negotiationId, events);
+    }
+    for (const { call, negotiationId } of placed) {
+      const failed = call.done && call.entry.outcome !== "ok";
+      result.get(negotiationId)?.push(
         event(`call:${call.entry.callId}`, call.entry.at, "mcp_call", TOOL_TEXT[call.entry.tool] ?? "Buyer agent called an unknown tool", {
           code: call.entry.tool,
           detail: failed ? (OUTCOME_TEXT[call.entry.outcome] ?? "Refused") : null,
           running: !call.done,
         }),
       );
-      result.set(owner.negotiationId, events);
     }
   }
   return result;

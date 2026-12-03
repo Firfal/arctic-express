@@ -157,6 +157,56 @@ describe("buildLiveFeed", () => {
     expect(codes("neg_b")).toEqual([null, "start_negotiation", "send_message"]);
   });
 
+  it("one connection, two negotiations interleaved: each thread shows only its own calls", () => {
+    const one = view({ id: "neg_1", createdAt: T(1, 1), updatedAt: T(1, 1) });
+    const two = view({ id: "neg_2", createdAt: T(2, 1), updatedAt: T(2, 1) });
+    const other = view({ id: "neg_9", createdAt: T(0, 1), updatedAt: T(0, 1) });
+    const named = (callId: string, at: string, tool: string, negotiationId?: string, outcome = "ok", buyerId = "buyer_a"): LiveAuditEntry[] => [
+      { at, callId, phase: "attempt", buyerId, tool, outcome: "unavailable" },
+      { at, callId, phase: "completed", buyerId, tool, outcome, ...(negotiationId ? { negotiationId } : {}) },
+    ];
+    const audit = [
+      ...named("z1", T(0), "start_negotiation", "neg_9", "ok", "buyer_z"),
+      ...named("c0", T(0, 500), "list_products"),
+      ...named("c1", T(1), "start_negotiation", "neg_1"),
+      ...named("c2", T(2), "start_negotiation", "neg_2"),
+      ...named("c3", T(3), "send_message", "neg_1"),
+      ...named("c4", T(4), "send_message", "neg_2"),
+      ...named("c5", T(5), "get_checkout_link", "neg_1"),
+      ...named("c6", T(6), "get_order_status", "neg_2"),
+      // Refused: neg_9 belongs to another connection, so the line names no negotiation.
+      ...named("c7", T(7), "get_negotiation", undefined, "invalid"),
+      ...named("c8", T(8), "get_order_status", "neg_1"),
+    ];
+    const feed = buildLiveFeed([two, one, other], audit, T(9));
+    const thread = (id: string) =>
+      events(feed.negotiations.find((n) => n.id === id)!.items).map((e) => (e.kind === "mcp_connected" ? "session" : e.code));
+
+    expect(thread("neg_1")).toEqual(["session", "list_products", "start_negotiation", "send_message", "get_checkout_link", "get_order_status"]);
+    expect(thread("neg_2")).toEqual(["session", "start_negotiation", "send_message", "get_order_status", "get_negotiation"]);
+    expect(thread("neg_9")).toEqual(["session", "start_negotiation"]);
+    // The session line carries the time the connection was first seen, on both threads.
+    for (const id of ["neg_1", "neg_2"]) {
+      const session = events(feed.negotiations.find((n) => n.id === id)!.items)[0];
+      expect(session).toMatchObject({ kind: "mcp_connected", at: T(0, 500) });
+    }
+  });
+
+  it("old audit lines without the id: later calls still go to the negotiation started last", () => {
+    const one = view({ id: "neg_1", createdAt: T(1, 1), updatedAt: T(1, 1) });
+    const two = view({ id: "neg_2", createdAt: T(10, 1), updatedAt: T(10, 1) });
+    const audit = [
+      ...call("c1", T(1), "start_negotiation"),
+      ...call("c2", T(2), "send_message"),
+      ...call("c3", T(10), "start_negotiation"),
+      ...call("c4", T(11), "get_order_status"),
+    ];
+    const feed = buildLiveFeed([two, one], audit, T(12));
+    const codes = (id: string) => events(feed.negotiations.find((n) => n.id === id)!.items).map((e) => e.code);
+    expect(codes("neg_1")).toEqual([null, "start_negotiation", "send_message"]);
+    expect(codes("neg_2")).toEqual([null, "start_negotiation", "get_order_status"]);
+  });
+
   it("shows nothing from the audit trail when no negotiation matches it", () => {
     const feed = buildLiveFeed([view({ createdAt: T(50), updatedAt: T(50) })], call("c1", T(1), "start_negotiation"), T(51));
     expect(feed.negotiations[0]?.items).toEqual([]);

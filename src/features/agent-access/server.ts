@@ -85,6 +85,7 @@ export function createAgentAccess(options: Options = {}) {
         } else if ("sessionId" in input) {
           const state = owned.get(input.sessionId);
           if (!state) { entry.outcome = "invalid"; return safeError("Unknown negotiation session on this connection."); }
+          entry.negotiationId = input.sessionId;
           let view: NegotiationView | null;
           if (tool === "send_message" && "text" in input) {
             const retry = input.clientMessageId && state.clientIds.has(input.clientMessageId);
