@@ -217,6 +217,118 @@ describe("a normal negotiation", () => {
   });
 });
 
+describe("seller-offered terms for the Santa suit", () => {
+  const bestOffer = "EUR 110 with free shipping is the best I can do";
+
+  async function quoteSantaSuit(
+    engine: ReturnType<typeof engineWith>,
+    model: ReturnType<typeof scriptedModel>,
+    quantity = 1,
+  ) {
+    const { negotiation, product } = await engine.startNegotiation({
+      productId: "prod_demo_down_parka",
+      buyerKind: "agent",
+      channel: "mcp",
+    });
+    expect(product.listPriceCents).toBe(12000);
+    model.push(
+      call("offer_concession", { kind: "free_shipping" }),
+      say("I can offer free shipping."),
+      call("propose_price", { unitPriceCents: 11500, quantity }),
+      say("I can do EUR 115 per suit with free shipping."),
+      call("propose_price", { unitPriceCents: 11000, quantity }),
+      say(bestOffer),
+    );
+
+    const units = quantity === 1 ? "Santa suit" : "Santa suits";
+    await engine.postBuyerMessage(negotiation.id, { text: `What can you do for ${quantity} ${units}?` });
+    const first = await engine.postBuyerMessage(negotiation.id, { text: "Can you offer a discount?" });
+    expect(lastSeller(first)).toContain("EUR 115");
+    const second = await engine.postBuyerMessage(negotiation.id, { text: "Any room to move?" });
+    expect(lastSeller(second)).toContain(bestOffer);
+    return negotiation.id;
+  }
+
+  it("holds the EUR 110 offer when the buyer counters with EUR 105 and EUR 3 shipping", async () => {
+    const model = scriptedModel([]);
+    const checkout = vi.fn(async () => ({
+      checkoutId: "ch_santa",
+      checkoutUrl: "https://checkout.creem.io/test/ch_santa",
+    }));
+    const engine = engineWith(model.client, { checkout: { createCheckoutForDeal: checkout } });
+    const id = await quoteSantaSuit(engine, model);
+    const expectOpen = (view: NegotiationView) => {
+      expect(view.deal).toBeNull();
+      expect(view.negotiation.status).toBe("open");
+      expect(dealCount()).toBe(0);
+      expect(checkout).not.toHaveBeenCalled();
+    };
+
+    const counter = { unitPriceCents: 10500, quantity: 1 };
+    const proposeCounter = call("propose_price", counter);
+    model.push({
+      ...proposeCounter,
+      toolCalls: [...proposeCounter.toolCalls, ...call("close_deal", counter).toolCalls],
+    }, say(bestOffer));
+    const refusedCounter = await engine.postBuyerMessage(id, { text: "EUR 105 with EUR 3 shipping?" });
+    expectOpen(refusedCounter);
+    expect(lastSeller(refusedCounter)).not.toContain("105");
+    expect(model.lastToolResults()).toEqual([{ status: "refused" }, { status: "refused" }]);
+
+    for (const [text, unitPriceCents, quantity] of [
+      ["I accept €105.00 per unit for 1 unit with free shipping.", 10500, 1],
+      ["I accept €110.00 per unit for 1 unit with EUR 3 shipping.", 11000, 1],
+      ["I accept €110.00 per unit for 1 unit if you add a bundle.", 11000, 1],
+      ["I accept €110.00 per unit for 2 units with free shipping.", 11000, 2],
+    ] as const) {
+      model.push(call("close_deal", { unitPriceCents, quantity }), say(bestOffer));
+      expectOpen(await engine.postBuyerMessage(id, { text }));
+      expect(model.lastToolResults()).toEqual([{ status: "refused" }]);
+    }
+
+    model.push(call("close_deal", { unitPriceCents: 11000, quantity: 1 }));
+    const agreed = await engine.postBuyerMessage(id, {
+      text: "I accept €110.00 per unit for 1 unit with free shipping.",
+    });
+    expect(agreed.deal).toMatchObject({
+      agreedPriceCents: 11000,
+      quantity: 1,
+      concessions: ["free_shipping"],
+    });
+    expect(checkout).toHaveBeenCalledOnce();
+  });
+
+  it("offers the next lower grid prices and closes two units at the EUR 200 demo budget", async () => {
+    const model = scriptedModel([]);
+    const engine = engineWith(model.client);
+    const id = await quoteSantaSuit(engine, model, 2);
+
+    for (const euros of [105, 100]) {
+      model.push(
+        call("propose_price", { unitPriceCents: euros * 100, quantity: 2 }),
+        say(`I can offer EUR ${euros} per suit with free shipping for both.`),
+      );
+      const quoted = await engine.postBuyerMessage(id, { text: "Is there one more step you can take?" });
+      expect(lastSeller(quoted)).toContain(`EUR ${euros}`);
+      expect(quoted.deal).toBeNull();
+      expect(model.lastToolResults()).toEqual([{ status: "accepted" }]);
+    }
+
+    model.push(
+      call("offer_concession", { kind: "bundle" }),
+      call("close_deal", { unitPriceCents: 10000, quantity: 2 }),
+    );
+    const agreed = await engine.postBuyerMessage(id, {
+      text: "I accept €100.00 per unit for 2 units with free shipping.",
+    });
+    expect(agreed.deal).toMatchObject({
+      agreedPriceCents: 10000,
+      quantity: 2,
+      concessions: ["free_shipping"],
+    });
+  });
+});
+
 describe("the limit holds whatever the model does", () => {
   // Wide pacing, so that the guard itself is what refuses.
   // A grid of 5 euros (84, 79... 54, 49, 44): 4900 and 4400 are under the limit, 5400 is just above it.
