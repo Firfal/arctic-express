@@ -10,13 +10,14 @@
  *   /store?product=prod_…      another product
  *   &agent=1                   start the scripted buyer agent on load
  *   &reset=1                   forget the saved conversation
- *   &adapter=mock|http         force the widget's backend (default: auto)
+ *   &adapter=mock|http         force the widget's backend (default: http, the real API)
  *   &negotiation=neg_…         watch a negotiation opened elsewhere (MCP agent)
  */
 import { getDb } from "@/lib/db";
 import { listProducts } from "@/lib/db/products";
 import { BuyerAgentConsole } from "@/features/widget/BuyerAgentConsole";
 import { ChatWidget } from "@/features/widget/ChatWidget";
+import { ProductPhoto } from "./ProductPhoto";
 import { TalkPrice } from "./TalkPrice";
 import styles from "./store.module.css";
 
@@ -78,8 +79,7 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
       <main className={styles.layout} data-product-id={product.id}>
         <div className={styles.photo}>
           {product.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.imageUrl} alt={product.name} />
+            <ProductPhoto src={product.imageUrl} alt={product.name} fallback={<ProductArt seed={index} />} />
           ) : (
             <ProductArt seed={index} />
           )}

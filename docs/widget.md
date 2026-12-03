@@ -28,7 +28,7 @@ npm run db:seed && npm run dev
 
 - http://localhost:3000/store : the demo store. Add `?product=prod_…` for another product.
 - `&agent=1` starts the scripted buyer agent, `&reset=1` forgets the conversation.
-- `&adapter=http` or `&adapter=mock` forces the backend. The default on `/store` is `auto`: the real API, and the mock only while `POST /api/negotiations` still answers `501 not_implemented`. The chat header shows a **mock** tag whenever the mock is answering.
+- `&adapter=http` or `&adapter=mock` forces the backend. The default on `/store` is `http`, the real API. `&adapter=auto` is the real API with the mock as a fallback only while `POST /api/negotiations` answers `501 not_implemented`. The chat header shows a **mock** tag whenever the mock is answering.
 - `&negotiation=neg_…` opens the chat on a negotiation started elsewhere and follows it live. This is the split screen of `DEMO.md` step 1: a buyer agent negotiates over MCP, the store page shows it.
 - http://localhost:3000/widget/demo/index.html : the widget on a plain HTML page, product read from JSON-LD, no backend.
 
@@ -107,7 +107,9 @@ Nothing in the widget knows or computes a floor.
 
 ## Integration status: what is real, what was simulated
 
-This branch contains `main` only. The checks below ran on a local, throwaway merge of this branch with the open pull requests #17 and #27 (market brief), #19 and #28 (Creem checkout) and #24 (MCP server). That merge was never pushed.
+Update, merge with `main` (branch `issue-6-integration`): the market brief (#2), the Creem checkout and webhook (#8) and the MCP server (#7) are now on `main` and in this branch, so the "Still needed" column below is history except for the keys. After the merge, checked against a local server without a model key: `/store` renders, the HTTP adapter opens a negotiation (`channel: "widget"`) and posts a message; the engine fails closed (503) and the chat shows its message with a Retry. A full negotiation with a real model, a real Creem link and the paid state were not re-run after the merge.
+
+Before the merge, this branch contained an older `main` only. The checks below ran on a local, throwaway merge of this branch with the open pull requests #17 and #27 (market brief), #19 and #28 (Creem checkout) and #24 (MCP server). That merge was never pushed.
 
 | Integration | Real in the test | Simulated in the test | Still needed |
 |---|---|---|---|

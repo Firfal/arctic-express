@@ -20,7 +20,7 @@ export interface ChatWidgetProps {
   product?: Pick<Product, "name" | "listPriceCents" | "currency" | "imageUrl">;
   websiteId?: string;
   brandName?: string;
-  /** "auto" = the real API, or the scripted mock while the route still answers 501. */
+  /** Default "http": the real negotiation routes. "mock" is the scripted seller; "auto" falls back to it only on a 501. */
   adapter?: "http" | "mock" | "auto";
 }
 
@@ -50,7 +50,7 @@ export interface NegotiationChatApi {
   on(event: string, listener: (payload: { status?: string }) => void): () => void;
 }
 
-export function ChatWidget({ productId, product, websiteId = "store_demo", brandName, adapter = "auto" }: ChatWidgetProps) {
+export function ChatWidget({ productId, product, websiteId = "store_demo", brandName, adapter = "http" }: ChatWidgetProps) {
   useEffect(() => {
     if (window.NegotiationChat) return;
     // Demo switches: ?adapter=mock|http, ?negotiation=neg_… (watch a negotiation
