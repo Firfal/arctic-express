@@ -1,0 +1,32 @@
+[
+  {
+    "id": "prod_demo_base_layer",
+    "title": "Merino base layer",
+    "description": "Long-sleeve merino wool base layer, 200 g/m2.",
+    "department": "outdoor clothing",
+    "competitorUrls": [
+      "https://akaslompolosportshop.fi/en/product/icebreaker-mens-200-oasis-merino-wool-base-layer",
+      "https://alpinstore.com/en/176923-mens-200-oasis-ls-crewe-icebreaker-black.html"
+    ]
+  },
+  {
+    "id": "prod_demo_winter_boots",
+    "title": "Insulated winter boots",
+    "description": "Waterproof leather boots rated to -30 °C, removable felt liner.",
+    "department": "winter footwear",
+    "competitorUrls": [
+      "https://www.akaslompolosportshop.fi/en/product/sorel-caribou-mens-shoes/",
+      "https://halti.com/products/mukluk-dx-ic-winter-boots-womens"
+    ]
+  },
+  {
+    "id": "prod_demo_down_parka",
+    "title": "Arctic down parka",
+    "description": "800-fill down parka with a storm hood, built for polar nights.",
+    "department": "outdoor clothing",
+    "competitorUrls": [
+      "https://thenorthface.com/en-fi/p/men-211701/men-s-summit-pumori-down-parka-NF0A8C90",
+      "https://fjallraven.com/eu/en-gb/men/jackets/winter-jackets/fjallraven-polar-parka-m"
+    ]
+  }
+]

@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 import * as contract from "@/lib/contract";
 import { API_ROUTES, NEGOTIATION_TOOLS, type VerdictToolResult } from "@/lib/contract";
 
@@ -82,7 +86,200 @@ describe("public routes against a seeded database", () => {
     }
   });
 
-  const stubs = API_ROUTES.filter((r) => r.issue !== 11);
+  // Issue #5 routes are real now (PR #15), issue #4 routes too (PR #18): checked below against the real behaviour.
+  // Issue #3 routes are real since PR #22: checked below too.
+  // Issue #2 routes are real with PR #17: checked below too.
+  const stubs = API_ROUTES.filter(
+    (r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4 && r.issue !== 3 && r.issue !== 2,
+  );
+
+  describe("market routes (issue #2, real with PR #17)", () => {
+    it("GET /api/market-briefs/[productId] answers 200 with brief null for an unknown product, no CORS header", async () => {
+      const { GET } = await import("@/app/api/market-briefs/[productId]/route");
+      const res = await GET(new Request("http://localhost/api/market-briefs/x"), {
+        params: Promise.resolve({ productId: "prod_unknown" }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual({ brief: null });
+    });
+
+    it("POST /api/onboarding refuses a non-http store URL with a 4xx and makes no request", async () => {
+      const fetchSpy = vi.fn(async () => {
+        throw new Error("no network in this test");
+      });
+      vi.stubGlobal("fetch", fetchSpy);
+      try {
+        const { POST } = await import("@/app/api/onboarding/route");
+        const res = await POST(
+          new Request("http://localhost/api/onboarding", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ storeUrl: "javascript:alert(1)" }),
+          }),
+        );
+        expect([400, 422]).toContain(res.status);
+        expect(res.headers.get("access-control-allow-origin")).toBeNull();
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  describe("pricing routes (issue #3, real since PR #22)", () => {
+    it("POST /api/pricing/run answers 200 with no CORS header; with Keenable unreachable nothing moves", async () => {
+      // The market service is real since PR #17: cut the network so no competitor price can be observed.
+      vi.stubGlobal("fetch", async () => {
+        throw new TypeError("fetch failed");
+      });
+      const { POST } = await import("@/app/api/pricing/run/route");
+      const { GET: products } = await import("@/app/api/products/route");
+      const before = (await products().json()) as { products: { id: string; listPriceCents: number }[] };
+      const res = await POST();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const body = (await res.json()) as { report: { status: string; changes: unknown[]; runId: string } };
+      expect(body.report.status).toBe("completed");
+      expect(body.report.changes).toEqual([]);
+      const after = (await products().json()) as { products: { id: string; listPriceCents: number }[] };
+      expect(after.products).toEqual(before.products);
+    });
+
+    it("GET /api/pricing/report answers 200 with no CORS header and the latest run", async () => {
+      const { GET } = await import("@/app/api/pricing/report/route");
+      const res = await GET();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const body = (await res.json()) as { report: { runId: string; status: string } | null };
+      expect(body.report?.status).toBe("completed");
+    });
+
+    it("GET /api/products still leaks no cost or floor after a pricing run", async () => {
+      const { GET } = await import("@/app/api/products/route");
+      const text = await GET().text();
+      expect(text).not.toMatch(/cost|margin|floor/i);
+      for (const n of [5300, 10500, 22000, 3200, 6800, 14500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
+    });
+
+    it("OPTIONS preflight is not offered on the pricing routes", async () => {
+      const run = (await import("@/app/api/pricing/run/route")) as Record<string, unknown>;
+      const report = (await import("@/app/api/pricing/report/route")) as Record<string, unknown>;
+      expect(run.OPTIONS).toBeUndefined();
+      expect(report.OPTIONS).toBeUndefined();
+    });
+  });
+
+  describe("admin routes (issue #4, real since PR #18)", () => {
+    const putReq = (productId: string, body: unknown) =>
+      new Request(`http://localhost/api/admin/products/${productId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const ctx = (productId: string) => ({ params: Promise.resolve({ productId }) });
+    const rules = { productionCostCents: 3200, shippingCostCents: 600, minMarginCents: 1500 }; // floor 5300
+
+    it("GET /api/admin/products lists the three products (200) with no CORS header", async () => {
+      const { GET } = await import("@/app/api/admin/products/route");
+      const res = await GET();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const body = (await res.json()) as { products: { product: { id: string }; floorCents: number }[] };
+      expect(body.products).toHaveLength(3);
+    });
+
+    it("PUT /api/admin/products/[id]: below the floor is 400, unknown product is 404", async () => {
+      const { PUT } = await import("@/app/api/admin/products/[productId]/route");
+      const under = await PUT(putReq("prod_demo_base_layer", { rules, listPriceCents: 5299 }), ctx("prod_demo_base_layer"));
+      expect(under.status).toBe(400);
+      expect(await under.json()).toEqual({ error: { code: "bad_request", message: expect.any(String) } });
+      const unknown = await PUT(putReq("prod_nope", { rules, listPriceCents: 8900 }), ctx("prod_nope"));
+      expect(unknown.status).toBe(404);
+      expect(await unknown.json()).toEqual({ error: { code: "not_found", message: expect.any(String) } });
+    });
+  });
+
+  describe("negotiation routes (issue #5, real since PR #15)", () => {
+    type Handler = (req: Request, ctx: unknown) => Promise<Response>;
+    const load = async (path: string) =>
+      (await import(/* @vite-ignore */ join(ROOT, "src/app", path, "route.ts"))) as Record<"GET" | "POST", Handler>;
+    const ctx = (negotiationId: string) => ({ params: Promise.resolve({ negotiationId }) });
+    const post = (path: string, body: string, type = "application/json") =>
+      new Request(`http://localhost${path}`, { method: "POST", headers: { "content-type": type }, body });
+
+    it("POST /api/negotiations creates a negotiation (201) and the view carries no cost or floor", async () => {
+      const { POST } = await load("/api/negotiations");
+      const res = await POST(
+        post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "agent", channel: "mcp" })),
+        {},
+      );
+      expect(res.status).toBe(201);
+      const text = await res.text();
+      expect(text).not.toMatch(/cost|margin|floor|pricing_rules/i);
+      for (const n of [5300, 3200, 600, 1500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
+      const body = JSON.parse(text) as { view: { negotiation: { id: string; status: string }; messages: unknown[] } };
+      expect(body.view.negotiation.status).toBe("open");
+      expect(body.view.messages).toEqual([]);
+    });
+
+    it("POST /api/negotiations: bad body is 400, unknown product is 404, non-JSON is 400", async () => {
+      const { POST } = await load("/api/negotiations");
+      expect((await POST(post("/api/negotiations", "{}"), {})).status).toBe(400);
+      expect((await POST(post("/api/negotiations", "not json", "text/plain"), {})).status).toBe(400);
+      const unknown = await POST(
+        post("/api/negotiations", JSON.stringify({ productId: "nope", buyerKind: "agent", channel: "mcp" })),
+        {},
+      );
+      expect(unknown.status).toBe(404);
+      expect(await unknown.json()).toEqual({ error: { code: "not_found", message: expect.any(String) } });
+    });
+
+    it("GET /api/negotiations/[id]: unknown id is 404, a real id is 200", async () => {
+      const { GET } = await load("/api/negotiations/[negotiationId]");
+      expect((await GET(new Request("http://localhost/x"), ctx("neg_unknown"))).status).toBe(404);
+      const { POST } = await load("/api/negotiations");
+      const created = (await (
+        await POST(
+          post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "human", channel: "widget" })),
+          {},
+        )
+      ).json()) as { view: { negotiation: { id: string } } };
+      const res = await GET(new Request("http://localhost/x"), ctx(created.view.negotiation.id));
+      expect(res.status).toBe(200);
+    });
+
+    it("POST .../messages: unknown negotiation is 404, empty text is 400, no model key is 503 with no half turn", async () => {
+      const { POST: postMsg } = await load("/api/negotiations/[negotiationId]/messages");
+      const { POST } = await load("/api/negotiations");
+      const { GET } = await load("/api/negotiations/[negotiationId]");
+      expect((await postMsg(post("/x", JSON.stringify({ text: "hi" })), ctx("neg_unknown"))).status).toBe(404);
+      const created = (await (
+        await POST(post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "agent", channel: "mcp" })), {})
+      ).json()) as { view: { negotiation: { id: string } } };
+      const id = created.view.negotiation.id;
+      expect((await postMsg(post("/x", JSON.stringify({ text: "  " })), ctx(id))).status).toBe(400);
+
+      const saved = { p: process.env.NEGOTIATION_MODEL_PROVIDER, a: process.env.ANTHROPIC_API_KEY, t: process.env.ANTHROPIC_AUTH_TOKEN };
+      process.env.NEGOTIATION_MODEL_PROVIDER = "anthropic";
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.ANTHROPIC_AUTH_TOKEN;
+      try {
+        const res = await postMsg(post("/x", JSON.stringify({ text: "hello" })), ctx(id));
+        expect(res.status).toBe(503);
+        const body = (await res.json()) as { error: { message: string } };
+        expect(body.error.message).toMatch(/ANTHROPIC_API_KEY/);
+      } finally {
+        if (saved.p !== undefined) process.env.NEGOTIATION_MODEL_PROVIDER = saved.p;
+        else delete process.env.NEGOTIATION_MODEL_PROVIDER;
+        if (saved.a !== undefined) process.env.ANTHROPIC_API_KEY = saved.a;
+        if (saved.t !== undefined) process.env.ANTHROPIC_AUTH_TOKEN = saved.t;
+      }
+      const view = (await (await GET(new Request("http://localhost/x"), ctx(id))).json()) as { view: { messages: unknown[] } };
+      expect(view.view.messages).toEqual([]);
+    });
+  });
   it.each(stubs.flatMap((r) => r.methods.map((m) => [m, r.path, r.issue] as const)))(
     "%s %s is a 501 stub that names issue #%i",
     async (method, path, issue) => {

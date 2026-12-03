@@ -37,6 +37,12 @@ const eslintConfig = defineConfig([
               message:
                 "Buyer-facing code never reads costs or the floor. Use judgeOffer from @/lib/pricing/guard (accepted/refused only).",
             },
+            {
+              // Sibling shortcut from another feature folder: "../admin", "../admin/money".
+              regex: "(^|/)\\.\\./admin(/|$)",
+              message:
+                "Buyer-facing code never reads costs or the floor. Use judgeOffer from @/lib/pricing/guard (accepted/refused only).",
+            },
           ],
         },
       ],
@@ -45,7 +51,7 @@ const eslintConfig = defineConfig([
         "error",
         {
           selector:
-            ":matches(ImportExpression > Literal, CallExpression[callee.name='require'] > Literal)[value=/lib\\/pricing\\/(floor|rules)|lib\\/admin-contract|lib\\/db\\/seed|features\\/admin/]",
+            ":matches(ImportExpression > Literal, CallExpression[callee.name='require'] > Literal)[value=/lib\\/pricing\\/(floor|rules)|lib\\/admin-contract|lib\\/db\\/seed|features\\/admin|\\.\\.\\/admin(\\/|$)/]",
           message:
             "Buyer-facing code never reads costs or the floor, not through a dynamic import either. Use judgeOffer from @/lib/pricing/guard.",
         },

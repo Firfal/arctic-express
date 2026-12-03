@@ -1,0 +1,7 @@
+{
+  "name": "arctic-express-market",
+  "private": true,
+  "scripts": {
+    "brief": "tsx --conditions=react-server cli.ts"
+  }
+}

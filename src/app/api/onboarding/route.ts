@@ -1,10 +1,16 @@
-/**
- * OWNER: issue #2. POST /api/onboarding
- * OnboardStoreRequest -> OnboardStoreResponse (src/lib/contract.ts).
- * Thin route: parse, call `onboardStore` from @/features/market, answer.
- */
-import { notImplemented } from "@/lib/http";
+import { z } from "zod";
+import { MarketInputError, onboardStore } from "@/features/market";
+import { jsonError } from "@/lib/http";
 
-export async function POST(): Promise<Response> {
-  return notImplemented(2, "Store onboarding");
+const input = z.object({ storeUrl: z.string().trim().min(1).max(2048) });
+
+export async function POST(request: Request): Promise<Response> {
+  const parsed = input.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return jsonError(400, "bad_request", "Enter a store URL.");
+  try {
+    return Response.json(await onboardStore(parsed.data));
+  } catch (error) {
+    if (error instanceof MarketInputError) return jsonError(422, "bad_request", error.message);
+    return jsonError(500, "internal", "Could not onboard this store.");
+  }
 }
