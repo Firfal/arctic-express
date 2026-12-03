@@ -2,6 +2,10 @@
 
 Context for any coding agent (and teammate) working in this repo. Read it before writing code.
 
+**An agent that sets your prices every morning and negotiates them with every buyer, including the buyer's own AI agent.**
+
+**This is a hackathon project, not a production project.** We build it in one day at the NS27 Arctic Express hackathon (3 to 6 December 2026, Helsinki then Lapland), main track Creem × Keenable. Your defaults (robustness, test coverage, real integrations, clean architecture) are wrong here. Optimize for one thing: a demo that makes judges think "I would pay for this."
+
 ## What we are building
 
 A pricing layer that helps businesses find the best price for their products. It has two parts that share the same market data and the same limits:
@@ -10,6 +14,21 @@ A pricing layer that helps businesses find the best price for their products. It
 - **Open negotiation.** On the business's website, a chatbot where buyers can negotiate ("I want more of this", "I'd rather have that"). The negotiation is open: anyone can plug in their own personal agent (like Instinct), and it negotiates directly with the site's agent until they agree on a price. The deal closes with a Creem payment link at that price.
 
 The store installs the widget the way it would install Crisp.
+
+In more detail:
+
+- **Pricing agent (seller side, runs daily).** Every morning it searches Keenable for competitor prices on each of the business's products, reprices to match the market within the margin floors the owner set, and writes a report: what changed, why, and how much margin it gained or protected. The owner sees all of it from the admin dashboard.
+- **Negotiation agent (buyer-facing, on the business's site).** A chat widget where buyers negotiate instead of leaving: "I'll take 10 if you drop the price", "I'd rather have the blue one, what's your best price?". It knows the market price and the stock, and it closes deals a human would close. It never goes below the floor, and it never sees the floor either: the server checks every price (see the rules below).
+
+**The bet: negotiation is an open protocol.** Any buyer can plug in their own personal agent (e.g. Instinct) and it negotiates directly with the site's agent, offer and counter-offer, until they agree on a price. Today shoppers send their agents to compare prices. Tomorrow the agents will haggle. The store that can answer gets the sale; the others get skipped.
+
+## Who pays, and why
+
+"Build agents someone would pay for." Judges will ask who pays, how much, and why. Every decision should make that answer more obvious on stage.
+
+- **Buyer:** an independent online store owner (Shopify-type, 50 to 500 SKUs, €500k to €5M revenue a year) who sells products also sold by competitors and reprices by hand in a spreadsheet, once a month at best.
+- **Job the agent does for them:** checks competitor prices every day, reprices every SKU, and negotiates with every buyer and buyer agent, 24/7, never below the margin floor.
+- **Price and value:** €199/month. Value: +2 margin points on €1M revenue = **€20k/year**, plus the carts saved by negotiation instead of abandoned, plus about 6 hours a week of manual price checking gone. It pays for itself in the first week.
 
 Built for the NS27 Arctic Express hackathon, main track (Creem × Keenable): "build an agent people would pay for". The payer is the store.
 
@@ -60,6 +79,55 @@ Keys and codes are in `.env` (not committed). See `docs/ACCESS.md`.
 5. The seller agent answers with the real competitor price and its source, cannot reveal the floor, offers a concession, and they agree.
 6. The Creem link appears in the chat at the agreed price.
 7. Payment with the test card, "paid" comes back in the chat.
+
+### The demo story (pitch order)
+
+On stage we tell the same steps in the order that hits hardest: one buyer, one job, end to end.
+
+1. **Wow (first 30 s):** a buyer's personal agent (Instinct) connects to the store and haggles live with the store's agent: offers and counter-offers stream on screen, and the deal closes at a price both sides accept.
+2. **Visible agent work:** cut to the admin dashboard. The morning run replays: Keenable searches, competitor prices found, price changes applied, with the reasoning for each.
+3. **Money moment:** the daily report: "23 prices changed, +€1,840 margin this week, 4 deals closed by negotiation that would have been lost."
+
+### DEMO.md is the spec
+
+`DEMO.md` is the exact click-by-click demo script (about 2 minutes). Build only what that script needs. If a task doesn't serve `DEMO.md`, flag it and skip it.
+
+## What wins
+
+- One sharp story: one buyer, one painful job, one agent that does it end to end.
+- A wow moment in the first 30 seconds of the demo.
+- Visible agent work: the audience sees the agent think, act and deliver (streamed steps, live actions, before/after).
+- A money moment: the demo shows the value in numbers.
+
+## Faking is allowed, with rules
+
+- Only the golden path (the `DEMO.md` flow) has to work. Anything off it can be stubbed, hardcoded or missing.
+- Fake the periphery freely: seeded data, mocked third-party APIs, hardcoded users, pre-computed results, a scripted "other side" of an interaction.
+- Keep the core real: the one thing we claim the agent does must actually run live. That's what judges probe. **Here the core is the agent-to-agent negotiation and the repricing decision: both must run live on stage.** The store catalog, the history and the buyer persona can be seeded.
+- Log every fake in `FAKES.md` (what's faked, how we'd make it real) so we can answer "is this live?" honestly.
+
+## Don't spend time on
+
+Auth, sign-up, settings, multi-tenancy, deployment infra, unit tests, edge cases, error handling off the golden path, refactoring, docs, performance beyond the demo. If you think one of these is needed, say why in one line and wait.
+
+The floor check in code is not "error handling": it is a product rule (see above) and stays.
+
+## Do spend time on
+
+- Visual polish on every screen the demo shows. Looks matter more than feature count.
+- Speed on stage: no silent 20-second waits. Stream output, show progress, cache, pre-warm.
+- A `DEMO_MODE` flag that replays cached LLM and API responses if the network or an API fails. Assume the wifi will fail.
+- Determinism: seeded data, so the demo runs the same way every time.
+
+## Be creative
+
+The first idea you come up with is usually the boring one. When you propose a feature or a UI, give 3 options: safe, bold and wild. Say which one you'd demo and why.
+
+## Scope
+
+When in doubt, cut. One feature that wows beats five that half work. If a task will take more than about 45 minutes, propose a faster fake first.
+
+Feature freeze at 15:00 (the "reliable demo" milestone): after that, only polish, bug fixes on the golden path, and rehearsal.
 
 ## Out of scope today
 
