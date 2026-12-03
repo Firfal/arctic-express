@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message, NegotiationView } from "@/lib/contract";
 import { openDb } from "@/lib/db";
+import { encodeNegotiationResearch, type NegotiationResearchEvent } from "@/lib/negotiation-research";
 import { insertDeal, insertMessage, insertNegotiation, listRecentViews } from "@/features/negotiation/store";
 import { buildLiveFeed, type LiveAuditEntry, type LiveEvent } from "./feed";
 
@@ -119,6 +120,70 @@ describe("buildLiveFeed", () => {
     expect(n.items[2]).toMatchObject({ kind: "claim_checked", link: { url: "https://shopx.example/p/1", label: "shopx.example" } });
     expect(JSON.stringify(n)).not.toContain(url);
     expect(JSON.stringify(n)).not.toContain(encodeURIComponent(url));
+  });
+
+  describe("Keenable research", () => {
+    const source = {
+      competitorName: "NordShop",
+      priceCents: 7400,
+      sourceUrl: "https://nordshop.example/item?session=hidden#details",
+    };
+    const lookup = {
+      kind: "researching", id: "research_1", provider: "Keenable", operation: "search",
+      query: "Merino base layer at NordShop, EUR retail price.",
+      competitorName: "NordShop", claimedPriceCents: 6000,
+    } as const;
+
+    function researchMessage(id: string, seconds: number, event: NegotiationResearchEvent) {
+      return message(id, T(seconds), "system", encodeNegotiationResearch(event));
+    }
+
+    it("keeps a running card at the lookup position and fills it with the verified source", () => {
+      const buyer = message("buyer", T(1), "buyer", "NordShop has it for €60.");
+      const start = researchMessage("start", 2, lookup);
+      const running = buildLiveFeed([view({}, [buyer, start])], [], T(3)).negotiations[0]!.items;
+      expect(running[1]).toMatchObject({
+        type: "event", kind: "research", id: "msg:start", at: T(2), running: true,
+        research: { status: "running", sources: [], lookup: { query: lookup.query, claimedPriceCents: 6000 } },
+      });
+
+      const result = researchMessage("done", 4, {
+        kind: "research_result", id: lookup.id, provider: "Keenable", status: "found", sources: [source],
+      });
+      const legacy = message("legacy", T(4), "system", `Price check: NordShop sells this at €74.00. Source: ${source.sourceUrl}`);
+      const seller = message("seller", T(5), "seller", "Keenable found €74 at NordShop.");
+      const completed = buildLiveFeed([view({}, [buyer, start, result, legacy, seller])], [], T(6)).negotiations[0]!.items;
+      expect(completed.map((item) => item.id)).toEqual(["buyer", "msg:start", "seller"]);
+      expect(completed[1]).toMatchObject({
+        at: T(2), running: false,
+        research: {
+          status: "found", lookup: { query: lookup.query },
+          sources: [{ ...source, sourceUrl: "https://nordshop.example/item" }],
+        },
+      });
+    });
+
+    it("keeps the cached brief and the seller step and shows the reason for an unverified claim", () => {
+      const brief = researchMessage("brief", 1, {
+        kind: "market_brief", provider: "Keenable",
+        sources: [source, { ...source, sourceUrl: "https://checkout.creem.io/private" }],
+      });
+      const step = researchMessage("guard", 2, { kind: "seller_step", step: "price_guard" });
+      const start = researchMessage("start", 3, lookup);
+      const result = researchMessage("done", 4, {
+        kind: "research_result", id: lookup.id, provider: "Keenable", status: "not_found",
+        reason: "No matching listing showed a EUR price.",
+      });
+      const items = buildLiveFeed([view({}, [brief, step, start, result])], [], T(5)).negotiations[0]!.items;
+      expect(items).toMatchObject([
+        { title: "Market brief used", research: { status: "brief", sources: [{ competitorName: "NordShop" }] } },
+        { kind: "seller_step", title: "Seller agent is checking: price guard" },
+        {
+          title: "Could not verify this price", running: false,
+          research: { status: "not_found", sources: [], reason: "No matching listing showed a EUR price." },
+        },
+      ]);
+    });
   });
 
   it("links MCP tool calls to the negotiation their connection started", () => {
