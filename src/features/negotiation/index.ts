@@ -28,7 +28,7 @@ import { checkCompetitorClaim } from "@/features/market";
 import { createNegotiationEngine } from "./engine";
 import type { ModelClient } from "./model";
 import { createModelClientFromEnv } from "./model-env";
-import type { NegotiationState } from "./policy";
+import type { NegotiationState, ProductGuard } from "./policy";
 
 export { createNegotiationEngine, NegotiationError, type EngineOptions } from "./engine";
 export { ModelNotConfiguredError, type ModelClient, type ModelReply, type ModelRequest } from "./model";
@@ -39,6 +39,7 @@ export { errorResponse, readJsonBody } from "./http";
 // reload in the middle of a chat does not forget what was already checked.
 const globalForEngine = globalThis as unknown as {
   __arcticNegotiationStates?: Map<string, NegotiationState>;
+  __arcticProductGuards?: Map<string, ProductGuard>;
   __arcticNegotiationModel?: ModelClient;
 };
 
@@ -50,6 +51,7 @@ function defaultEngine(): NegotiationService {
     checkout: { createCheckoutForDeal: (dealId) => createCheckoutForDeal(dealId) },
     market: { checkCompetitorClaim: (productId, input) => checkCompetitorClaim(productId, input) },
     states: (globalForEngine.__arcticNegotiationStates ??= new Map()),
+    productGuards: (globalForEngine.__arcticProductGuards ??= new Map()),
   });
   return engine;
 }

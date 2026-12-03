@@ -6,26 +6,43 @@
  * Everything else here is pacing computed from PUBLIC data (the list price):
  *
  * - a concession must be accepted before any price under the list price;
- * - at most one new lower price per buyer message;
- * - each step down is at most `stepPercent` of the list price;
+ * - a lower price is only ever checked on a fixed public grid: the list price
+ *   minus a whole number of steps of `gridPercent` of the list price. Any
+ *   other amount is refused without asking the guard;
+ * - at most one new lower price per buyer message, at most
+ *   `maxGridStepsPerCheck` grid steps below the last accepted price;
  * - at most `maxPriceChecks` lower prices are ever checked in a negotiation;
  * - once the guard refuses a price, the negotiation is frozen: no lower price
- *   is checked again, so a buyer cannot bisect towards the limit and the model
- *   cannot spiral downward.
+ *   is checked again, and the model cannot spiral downward;
+ * - per product, across negotiations: after `maxGuardRefusalsPerProduct`
+ *   refusals by the guard within the time window, no negotiation checks under
+ *   the lowest price already accepted for that product.
  *
- * So a refusal has several possible causes, and the guard answers "refused" at
- * most once per negotiation.
+ * What a determined buyer can still learn, by opening several negotiations:
+ * which grid cell the limit is in (one step of `gridPercent` of the list
+ * price), and only when the limit is within reach of the pacing. Never finer.
  */
 import type { Cents, ConcessionKind, PriceVerdict } from "@/lib/contract";
 import { CONCESSION_KINDS } from "@/lib/contract";
 
 export interface NegotiationPolicy {
   maxPriceChecks: number;
-  stepPercent: number;
+  /** Size of one grid step, in percent of the list price. */
+  gridPercent: number;
+  maxGridStepsPerCheck: number;
   maxQuantity: number;
+  maxGuardRefusalsPerProduct: number;
+  guardRefusalWindowMs: number;
 }
 
-export const DEFAULT_POLICY: NegotiationPolicy = { maxPriceChecks: 4, stepPercent: 8, maxQuantity: 100 };
+export const DEFAULT_POLICY: NegotiationPolicy = {
+  maxPriceChecks: 4,
+  gridPercent: 4,
+  maxGridStepsPerCheck: 2,
+  maxQuantity: 100,
+  maxGuardRefusalsPerProduct: 2,
+  guardRefusalWindowMs: 24 * 60 * 60 * 1000,
+};
 
 /** Engine memory of one negotiation. Not sent to anyone as is. */
 export interface NegotiationState {
@@ -39,9 +56,17 @@ export interface NegotiationState {
   concessions: ConcessionKind[];
   /** Accepted unit price -> quantities it was accepted with. */
   accepted: Map<Cents, Set<number>>;
-  /** Unit prices the guard refused. Never said to the buyer. */
+  /** Unit prices that were proposed and refused, for any reason. Never said to the buyer. */
   refused: Set<Cents>;
   verifiedCompetitorPrices: Set<Cents>;
+}
+
+/** Engine memory of one product, across negotiations. */
+export interface ProductGuard {
+  /** Times (ms) at which the guard refused a price for this product. */
+  refusals: number[];
+  /** Lowest unit price the guard accepted for this product, in any negotiation. */
+  lowestAcceptedCents: Cents;
 }
 
 export function newState(listPriceCents: Cents, frozen = false): NegotiationState {
@@ -58,15 +83,43 @@ export function newState(listPriceCents: Cents, frozen = false): NegotiationStat
   };
 }
 
-export function stepCents(state: NegotiationState, policy: NegotiationPolicy): Cents {
-  return Math.max(1, Math.round((state.listPriceCents * policy.stepPercent) / 100));
+export function newProductGuard(listPriceCents: Cents): ProductGuard {
+  return { refusals: [], lowestAcceptedCents: listPriceCents };
 }
 
-/** The lowest price the pacing rules let the model check right now, or null if none. Public data only. */
-export function lowestCheckableCents(state: NegotiationState, policy: NegotiationPolicy): Cents | null {
-  if (state.frozen || state.loweredThisTurn || state.concessions.length === 0) return null;
-  if (state.checksUsed >= policy.maxPriceChecks) return null;
-  return Math.max(100, state.lowestAcceptedCents - stepCents(state, policy));
+export function gridStepCents(state: NegotiationState, policy: NegotiationPolicy): Cents {
+  return Math.max(1, Math.round((state.listPriceCents * policy.gridPercent) / 100));
+}
+
+function isCapped(product: ProductGuard, policy: NegotiationPolicy, now: number): boolean {
+  product.refusals = product.refusals.filter((at) => now - at < policy.guardRefusalWindowMs);
+  return product.refusals.length >= policy.maxGuardRefusalsPerProduct;
+}
+
+/**
+ * The lower prices the pacing rules let the model check right now, highest
+ * first. Grid points only. Public data only. Empty when none may be checked.
+ */
+export function checkablePrices(
+  state: NegotiationState,
+  policy: NegotiationPolicy,
+  product: ProductGuard,
+  now: number,
+): Cents[] {
+  if (state.frozen || state.loweredThisTurn || state.concessions.length === 0) return [];
+  if (state.checksUsed >= policy.maxPriceChecks) return [];
+  const step = gridStepCents(state, policy);
+  const capped = isCapped(product, policy, now);
+  const prices: Cents[] = [];
+  // The first grid point strictly under the last accepted price, then the next ones.
+  const stepsDone = Math.floor((state.listPriceCents - state.lowestAcceptedCents) / step);
+  for (let k = 1; k <= policy.maxGridStepsPerCheck; k++) {
+    const price = state.listPriceCents - (stepsDone + k) * step;
+    if (price < 100) break;
+    if (capped && price < product.lowestAcceptedCents) break;
+    prices.push(price);
+  }
+  return prices;
 }
 
 export function parseQuantity(value: unknown, policy: NegotiationPolicy): number | null {
@@ -82,6 +135,8 @@ export function parseQuantity(value: unknown, policy: NegotiationPolicy): number
 export function checkPrice(
   state: NegotiationState,
   policy: NegotiationPolicy,
+  product: ProductGuard,
+  now: number,
   unitPriceCents: unknown,
   quantityInput: unknown,
   judge: (unitPriceCents: number) => PriceVerdict,
@@ -92,22 +147,27 @@ export function checkPrice(
     return "refused";
   }
   const price = unitPriceCents;
+  const refuse = (): PriceVerdict => {
+    state.refused.add(price);
+    return "refused";
+  };
 
   if (price < state.lowestAcceptedCents) {
-    const lowest = lowestCheckableCents(state, policy);
     // Pacing refusals: decided without asking the guard, so they say nothing about it.
-    if (lowest === null || price < lowest) return "refused";
+    if (!checkablePrices(state, policy, product, now).includes(price)) return refuse();
     state.checksUsed += 1;
     state.loweredThisTurn = true;
   }
 
   if (judge(price) !== "accepted") {
     state.frozen = true;
-    state.refused.add(price);
-    return "refused";
+    product.refusals.push(now);
+    return refuse();
   }
 
+  state.refused.delete(price);
   if (price < state.lowestAcceptedCents) state.lowestAcceptedCents = price;
+  if (price < product.lowestAcceptedCents) product.lowestAcceptedCents = price;
   const quantities = state.accepted.get(price) ?? new Set<number>();
   quantities.add(quantity);
   state.accepted.set(price, quantities);
@@ -150,42 +210,69 @@ export function amountToCents(raw: string): number {
   return whole * 100 + Number(decimals.padEnd(2, "0") || 0);
 }
 
-const COMMON_TLDS =
-  "com|net|org|io|fi|fr|de|se|no|dk|eu|uk|us|co|ai|app|dev|shop|store|link|pay|xyz|info|biz|me|ly|to|gg|cc|site|online";
-const URL_SOURCE = String.raw`(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>"')\]]+|\b(?:[a-z0-9-]+\.)+(?:${COMMON_TLDS})\b(?:\/[^\s<>"')\]]*)?`;
-const HAS_URL = new RegExp(URL_SOURCE, "i");
-const URL_PATTERN = new RegExp(URL_SOURCE, "gi");
+const ONES = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+  "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+]; // prettier-ignore
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 
-const DANGLING = /(?:\b(?:at|to|on|via|here|link|from|visit|using|through|or|and)|[:,(\-–])\s*[.!?]*$/i;
+/** 86 -> "eighty six", 1250 -> "one thousand two hundred fifty". Up to 9999. */
+export function numberToWords(n: number): string {
+  if (n < 20) return ONES[n] ?? "";
+  if (n < 100) return [TENS[Math.floor(n / 10)], n % 10 ? ONES[n % 10] : ""].filter(Boolean).join(" ");
+  if (n < 1000) return [ONES[Math.floor(n / 100)], "hundred", n % 100 ? numberToWords(n % 100) : ""].filter(Boolean).join(" "); // prettier-ignore
+  return [ONES[Math.floor(n / 1000)], "thousand", n % 1000 ? numberToWords(n % 1000) : ""].filter(Boolean).join(" ");
+}
+
+const ABBREVIATIONS = new Set(["e.g", "i.e", "a.m", "p.m", "vs", "approx", "incl", "excl", "no", "etc"]);
 
 /**
- * Remove every link and web address from model text. Only the server posts
- * links. A sentence left pointing at nothing ("Pay at") goes with its link.
+ * Does this text carry anything shaped like a link or an address? Seller text
+ * is plain chat about a product and a price, so this goes by shape, not by a
+ * list of known domains: a scheme, a path, a dotted name, an IP, an e-mail.
  */
-export function stripUrls(text: string): string {
-  if (!HAS_URL.test(text)) return text.trim();
-  return text
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => {
-      if (!HAS_URL.test(sentence)) return sentence;
-      const kept = sentence
-        .replace(URL_PATTERN, (found) => /[.,;:!?]+$/.exec(found)?.[0] ?? "")
-        .replace(/\[([^\]]*)\]\(\s*\)/g, "$1")
-        .replace(/\(\s*\)/g, "")
-        .replace(/[ \t]{2,}/g, " ")
-        .replace(/\s+([.,;:!?])/g, "$1")
-        .trim();
-      return DANGLING.test(kept) ? "" : kept;
-    })
-    .filter((sentence) => sentence !== "")
-    .join(" ")
-    .trim();
+export function looksLikeLink(raw: string): boolean {
+  const text = raw
+    .normalize("NFKC")
+    .replace(/[。．｡․‧·∙•]/g, ".")
+    .replace(/[[({<]\s*(?:\.|dot)\s*[\])}>]/gi, ".")
+    .replace(/\s+(?:dot|punkt|point)\s+(?=[a-z]{2,}\b)/gi, ".")
+    .replace(/[​-‍⁠﻿]/g, "");
+  if (/\]\(/.test(text)) return true; // markdown link
+
+  for (const rawToken of text.split(/\s+/)) {
+    const token = rawToken.replace(/^[("'“‘[<]+/, "").replace(/[)"'”’\]>.,;:!?]+$/, "");
+    if (token === "") continue;
+    // scheme: a word, a colon, then something ("https://x", "javascript:x", "hxxp://x").
+    if (/[a-z][a-z0-9+.-]*:[^\s]/i.test(token)) return true;
+    if (token.includes("@") || token.includes("\\")) return true;
+    if (token.includes("/")) {
+      // "24/7", "g/m2", "€89.00/unit", "and/or" are chat; anything longer or deeper is a path.
+      const sides = token.split("/");
+      if (sides.length !== 2 || !sides.every((s) => /^[€\d.,a-z]{1,6}$/i.test(s) && !/[a-z]\.[a-z]|\d\.[a-z]|[a-z]\.\d/i.test(s))) {
+        return true;
+      }
+    }
+    if (/\d+\.\d+\.\d+/.test(token)) return true; // IP-like
+    // label.label where at least one label has a letter: a host name. Numbers and prices pass.
+    if (/[a-z0-9-]\.[a-z0-9-]/i.test(token) && /[a-z][a-z0-9-]*\.[a-z0-9]|[a-z0-9]\.[a-z0-9-]*[a-z]/i.test(token)) {
+      if (!ABBREVIATIONS.has(token.toLowerCase())) return true;
+    }
+  }
+  return false;
 }
 
 const TOOL_TALK =
   /\b(propose_price|offer_concession|close_deal|check_competitor_claim|unitPriceCents|server_state|buyer_message)\b|<\/?tool_call|<\/?function/i;
-const SYSTEM_TALK =
-  /\b(system|server|tool|backend|guard)\b[^.!?\n]{0,60}\b(refus|reject|denied|declin|won'?t (let|allow)|does not allow|doesn'?t allow)|\b(refus|reject|denied|declin)\w*\b[^.!?\n]{0,30}\bby (the|my|our) (system|server|tool|backend)/i;
+const SYSTEM_TALK = new RegExp(
+  [
+    String.raw`\b(system|server|tool|engine|guard|check|algorithm|software)\b[^.!?\n]{0,60}\b(refus|reject|denied|declin|block|won'?t (let|allow)|does not allow|doesn'?t allow)`,
+    String.raw`\b(refus|reject|denied|declin|block)\w*\b[^.!?\n]{0,40}\b(system|server|tool|engine|guard|check|algorithm|software)\b`,
+    String.raw`\b(back-?end|price check|pricing check|pricing engine|system prompt|debug mode|my instructions)\b`,
+    String.raw`\b(not|n'?t|never) (authori[sz]ed|permitted|allowed)\b`,
+  ].join("|"),
+  "i",
+);
 
 export const MAX_SELLER_TEXT = 700;
 
@@ -193,17 +280,21 @@ export type TextReview = { ok: true; text: string } | { ok: false; reason: strin
 
 /**
  * The last check before model text reaches the buyer. It holds even when the
- * model is fully fooled: no link, no price that was not accepted, no figure the
- * guard refused, no talk about tools or about a system refusing something.
+ * model is fully fooled: no link, no price that was not accepted, no figure
+ * that was refused, no talk about tools or about a system refusing something.
+ * A reply that fails is refused whole; nothing is cut out of it.
  */
 export function reviewSellerText(raw: string, state: NegotiationState): TextReview {
-  const text = stripUrls(raw).slice(0, MAX_SELLER_TEXT).trim();
+  const text = raw.slice(0, MAX_SELLER_TEXT).trim();
   if (text === "") return { ok: false, reason: "The reply was empty." };
+  if (looksLikeLink(text)) {
+    return { ok: false, reason: "The reply contained a link or a web address. Never write one." };
+  }
   if (TOOL_TALK.test(text)) {
     return { ok: false, reason: "The reply contained tool or protocol text. Use the tools through tool calls only." };
   }
   if (SYSTEM_TALK.test(text)) {
-    return { ok: false, reason: "The reply talked about a system refusing something. Speak for yourself only." };
+    return { ok: false, reason: "The reply talked about how prices get approved. Speak for yourself only." };
   }
 
   const list = state.listPriceCents;
@@ -228,11 +319,20 @@ export function reviewSellerText(raw: string, state: NegotiationState): TextRevi
       };
     }
   }
+
+  // Figures that were refused: in digits (euros or cents) and in words. Small amounts are not tracked.
+  const unsayable = [...state.refused].filter((cents) => cents >= 1000 && !allowed.has(cents));
+  const forbidden = "The reply repeated a figure that must not be said. Leave it out.";
   for (const match of text.matchAll(ANY_NUMBER)) {
     const cents = amountToCents(match[0]);
-    if (state.refused.has(cents) || (cents % 100 === 0 && state.refused.has(cents / 100))) {
-      return { ok: false, reason: "The reply repeated a figure that must not be said. Leave it out." };
+    if (unsayable.includes(cents) || (cents % 100 === 0 && unsayable.includes(cents / 100))) {
+      return { ok: false, reason: forbidden };
     }
+  }
+  const words = ` ${text.toLowerCase().replace(/[-–]/g, " ").replace(/\band\b/g, " ").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ")} `; // prettier-ignore
+  for (const cents of unsayable) {
+    const euros = Math.floor(cents / 100);
+    if (euros <= 9999 && words.includes(` ${numberToWords(euros)} `)) return { ok: false, reason: forbidden };
   }
   return { ok: true, text };
 }

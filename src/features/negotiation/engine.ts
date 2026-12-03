@@ -28,17 +28,25 @@ import { getDb, type Db } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 import { NotImplementedError } from "@/lib/http";
 import { judgeOffer } from "@/lib/pricing/guard";
-import { ModelNotConfiguredError, type ModelClient, type ModelMessage, type ModelToolCall } from "./model";
+import {
+  ModelNotConfiguredError,
+  type ModelClient,
+  type ModelMessage,
+  type ModelReply,
+  type ModelToolCall,
+} from "./model";
 import {
   checkPrice,
   DEFAULT_POLICY,
   formatEuros,
   grantConcession,
+  newProductGuard,
   newState,
   parseQuantity,
   reviewSellerText,
   type NegotiationPolicy,
   type NegotiationState,
+  type ProductGuard,
 } from "./policy";
 import { buildModelMessages, buildSystemPrompt } from "./prompt";
 import {
@@ -76,6 +84,8 @@ export interface EngineOptions {
   turnTimeoutMs?: number;
   /** Engine memory. Defaults to one map per engine. */
   states?: Map<string, NegotiationState>;
+  /** Engine memory per product, across negotiations. Defaults to one map per engine. */
+  productGuards?: Map<string, ProductGuard>;
 }
 
 const MAX_BUYER_TEXT = 2000;
@@ -114,6 +124,7 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
   const maxRounds = options.maxRounds ?? 6;
   const turnTimeoutMs = options.turnTimeoutMs ?? 30_000;
   const states = options.states ?? new Map<string, NegotiationState>();
+  const productGuards = options.productGuards ?? new Map<string, ProductGuard>();
   const queues = new Map<string, Promise<unknown>>();
   const db = (): Db => options.db ?? getDb();
   const tools: readonly ModelToolDefinition[] = NEGOTIATION_TOOLS;
@@ -126,6 +137,34 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       states.set(negotiation.id, state);
     }
     return state;
+  }
+
+  function guardFor(product: Product): ProductGuard {
+    let guard = productGuards.get(product.id);
+    if (!guard) {
+      guard = newProductGuard(product.listPriceCents);
+      productGuards.set(product.id, guard);
+    }
+    return guard;
+  }
+
+  /** The model's answer in a known shape, or null when the client returned nothing usable. */
+  function normaliseReply(reply: unknown): ModelReply | null {
+    if (!isRecord(reply)) return null;
+    const toolCalls = (Array.isArray(reply.toolCalls) ? reply.toolCalls : []).filter(isRecord).map(
+      (c, index): ModelToolCall => ({
+        id: typeof c.id === "string" && c.id ? c.id : `call_${index}`,
+        name: typeof c.name === "string" ? c.name : "",
+        input: c.input,
+        ...(c.invalid ? { invalid: true } : {}),
+      }),
+    );
+    return {
+      text: typeof reply.text === "string" ? reply.text : "",
+      toolCalls,
+      stop: reply.stop === "refusal" ? "refusal" : toolCalls.length > 0 ? "tool_use" : "end",
+      raw: reply.raw,
+    };
   }
 
   /** One buyer message at a time per negotiation. */
@@ -173,10 +212,15 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     return (unitPriceCents) => judgeOffer({ productId: product.id, unitPriceCents }, db());
   }
 
+  function price(ctx: TurnContext, unitPriceCents: unknown, quantity: unknown): "accepted" | "refused" {
+    const guard = guardFor(ctx.product);
+    return checkPrice(ctx.state, policy, guard, Date.now(), unitPriceCents, quantity, judge(ctx.product));
+  }
+
   function closeDeal(ctx: TurnContext, input: Record<string, unknown>): Deal | null {
     const quantity = parseQuantity(input.quantity, policy);
     if (quantity === null) return null;
-    if (checkPrice(ctx.state, policy, input.unitPriceCents, quantity, judge(ctx.product)) !== "accepted") return null;
+    if (price(ctx, input.unitPriceCents, quantity) !== "accepted") return null;
     const unitPriceCents = input.unitPriceCents as number;
     const stored = insertDeal(db(), ctx.negotiation.id, {
       unitPriceCents,
@@ -228,7 +272,7 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     switch (call.name) {
       case "propose_price":
         if (!input) return { content: JSON.stringify(refused) };
-        return verdict(checkPrice(ctx.state, policy, input.unitPriceCents, input.quantity, judge(ctx.product)));
+        return verdict(price(ctx, input.unitPriceCents, input.quantity));
       case "offer_concession":
         if (!input) return { content: JSON.stringify(refused) };
         return verdict(grantConcession(ctx.state, input.kind));
@@ -252,22 +296,30 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     const { state } = ctx;
     state.loweredThisTurn = false;
     const system = buildSystemPrompt(ctx.product);
-    const messages: ModelMessage[] = buildModelMessages(listMessages(db(), ctx.negotiation.id), state, policy);
+    const messages: ModelMessage[] = buildModelMessages(
+      listMessages(db(), ctx.negotiation.id),
+      state,
+      policy,
+      guardFor(ctx.product),
+      Date.now(),
+    );
     const deadline = Date.now() + turnTimeoutMs;
 
     for (let round = 0; round < maxRounds; round++) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
 
-      let reply;
+      let reply: ModelReply | null;
       try {
-        reply = await withDeadline(remaining, (signal) => model.complete({ system, messages, tools, signal }));
+        reply = normaliseReply(
+          await withDeadline(remaining, (signal) => model.complete({ system, messages, tools, signal })),
+        );
       } catch (error) {
         if (error instanceof ModelNotConfiguredError) throw error;
         console.error("[negotiation] model call failed:", error instanceof Error ? error.message : error);
         break;
       }
-      if (reply.stop === "refusal") break;
+      if (!reply || reply.stop === "refusal") break;
 
       if (reply.toolCalls.length > 0) {
         messages.push({ role: "assistant", reply });
