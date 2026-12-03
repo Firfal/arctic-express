@@ -1,0 +1,596 @@
+/*
+ * OWNER: issue #3. The merchant's daily report.
+ * Same language as the pricing page (#4): ink on paper, hairlines, no shadows,
+ * one accent (--signal) kept for the action and for "your price". 4px grid.
+ */
+.page {
+  --ink: #1d1d1f;
+  --ink-2: #515154;
+  --ink-3: #86868b;
+  --paper: #ffffff;
+  --well: #f5f5f7;
+  --hairline: rgba(0, 0, 0, 0.1);
+  --hairline-soft: rgba(0, 0, 0, 0.06);
+  --signal: #0066cc;
+  --under: #c9252d;
+
+  color-scheme: light;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 32px 96px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.47;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.brand {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand span {
+  margin-left: 8px;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.nav {
+  display: flex;
+  gap: 24px;
+  font-size: 14px;
+}
+
+.nav a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.nav a:hover {
+  color: var(--ink);
+}
+
+.nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.nav a:focus-visible,
+.sources a:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 48px;
+  margin: 64px 0 56px;
+}
+
+.title {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+.lede {
+  max-width: 680px;
+  margin: 16px 0 0;
+  color: var(--ink-2);
+  font-size: 19px;
+  line-height: 1.42;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+/* Run now */
+
+.run {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: 280px;
+}
+
+.runButton {
+  height: 44px;
+  min-width: 128px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--signal);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.runButton:hover:not(:disabled) {
+  background: #0058b0;
+}
+
+.runButton:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.runButton:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.runButton:disabled {
+  background: var(--well);
+  color: var(--ink-3);
+  cursor: progress;
+}
+
+.runStatus,
+.runError {
+  margin: 0;
+  min-height: 38px;
+  font-size: 13px;
+  text-align: right;
+  text-wrap: pretty;
+}
+
+.runStatus {
+  color: var(--ink-3);
+}
+
+.runError {
+  color: var(--under);
+  font-weight: 500;
+}
+
+/* Sections */
+
+.section {
+  margin-top: 72px;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.when {
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.empty,
+.notice {
+  max-width: 680px;
+  margin: 0;
+  padding: 32px 0 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.empty strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.notice {
+  padding: 16px 20px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--ink);
+}
+
+/* The three figures of a run */
+
+.figures {
+  display: flex;
+  gap: 72px;
+  margin: 0;
+  padding: 32px 0 40px;
+}
+
+.figures div {
+  display: flex;
+  flex-direction: column;
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.figures dt {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+/* One product, one decision */
+
+.decision {
+  padding: 32px 0;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.decisionHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 48px;
+}
+
+.product {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.floorMark {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.reason {
+  max-width: 640px;
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.prices {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.old {
+  color: var(--ink-3);
+  font-size: 19px;
+  text-decoration: line-through;
+}
+
+.new,
+.same {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.same {
+  color: var(--ink-2);
+}
+
+.unchanged {
+  order: -1;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.noData {
+  margin: 16px 0 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* The price line: floor, competitors, and where the list price sits */
+
+.line {
+  margin-top: 28px;
+}
+
+.track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--well);
+}
+
+.floorZone {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px 0 0 2px;
+  background: var(--ink);
+}
+
+.tick {
+  position: absolute;
+  top: -5px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-3);
+}
+
+.was,
+.now {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.was {
+  border: 2px solid var(--ink-3);
+  background: var(--paper);
+}
+
+.now {
+  border: 2px solid var(--paper);
+  background: var(--signal);
+  box-shadow: 0 0 0 1px var(--signal);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 16px 0 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend i {
+  flex: none;
+  display: inline-block;
+}
+
+.keyFloor {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.keyTick {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--ink-3);
+}
+
+.keyWas,
+.keyNow {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.keyWas {
+  border: 2px solid var(--ink-3);
+}
+
+.keyNow {
+  background: var(--signal);
+}
+
+/* Tables: competitor sources, deals, history */
+
+.scroll {
+  overflow-x: auto;
+}
+
+.sources,
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sources {
+  margin-top: 20px;
+  font-size: 14px;
+}
+
+.sources th,
+.sources td,
+.table th,
+.table td {
+  padding: 10px 24px 10px 0;
+  border-bottom: 1px solid var(--hairline-soft);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.sources thead th,
+.table thead th {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.sources tbody tr:last-child th,
+.sources tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sources tbody th,
+.table tbody th {
+  font-weight: 500;
+}
+
+.sources td:nth-child(3) {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.sources a {
+  color: var(--signal);
+  text-decoration: none;
+}
+
+.sources a:hover {
+  text-decoration: underline;
+}
+
+.offer {
+  display: block;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.sources .num,
+.table .num {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .num {
+  padding-right: 24px;
+}
+
+.table td:last-child,
+.table th:last-child {
+  padding-right: 0;
+}
+
+.table tbody th {
+  white-space: nowrap;
+}
+
+.deal {
+  display: inline-block;
+  margin-right: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dealState {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.footnote {
+  margin: 48px 0 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 16px 16px 64px;
+  }
+
+  .intro {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+    margin: 40px 0 40px;
+  }
+
+  .title {
+    font-size: 32px;
+  }
+
+  .lede {
+    font-size: 17px;
+  }
+
+  .run {
+    align-items: flex-start;
+    width: auto;
+  }
+
+  .runStatus,
+  .runError {
+    min-height: 0;
+    text-align: left;
+  }
+
+  .figures {
+    gap: 32px;
+  }
+
+  .figures dd {
+    font-size: 32px;
+  }
+
+  .decisionHead {
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .runButton {
+    transition: none;
+  }
+}
