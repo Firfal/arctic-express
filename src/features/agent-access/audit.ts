@@ -9,7 +9,7 @@ export interface AuditEntry {
   buyerId: string;
   tool: BuyerToolName | "unknown";
   outcome: "ok" | "invalid" | "limited" | "unavailable";
-  /** Only on a successful start_negotiation: the id of the negotiation it created (#36). */
+  /** The negotiation a call is about, once known: the one start_negotiation created, or the sessionId of a call on a negotiation this connection owns (#36). */
   negotiationId?: string;
 }
 // Metadata only: no arguments, buyer text, prompts, URLs or raw errors.
