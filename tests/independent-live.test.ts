@@ -183,9 +183,12 @@ describe("leak: /api/live against a seeded database with distinctive pricing rul
     for (const url of links) expect(url).toMatch(/^https?:\/\//);
   });
 
-  it("FINDING (not a defect alone): a pending Creem checkout URL is public on /live", () => {
-    // Anyone who can load /live (the whole room, or the internet if deployed) can open it.
-    expect(json).toContain("https://checkout.creem.io/ch_test_pending");
+  it("shows checkout readiness while keeping the buyer's payment URL private", () => {
+    const feed = JSON.parse(json) as LiveFeedResponse;
+    expect(feed.negotiations[0]?.items).toContainEqual(
+      expect.objectContaining({ kind: "checkout_created", link: null }),
+    );
+    expect(json).not.toContain("https://checkout.creem.io/ch_test_pending");
   });
 });
 

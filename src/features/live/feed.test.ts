@@ -111,11 +111,14 @@ describe("buildLiveFeed", () => {
     const v = view({ buyerLabel: url }, [
       message("m1", T(2), "buyer", `Is ${url} where I pay?`),
       message("m2", T(3), "system", `Price check: ShopX sells this at €84.00. Source: ${url}`),
+      message("m3", T(4), "system", `Price check: ShopX sells this at €84.00. Source: https://shopx.example/p/1?next=${encodeURIComponent(url)}#fragment`),
     ]);
-    const n = buildLiveFeed([v], [], T(4)).negotiations[0]!;
+    const n = buildLiveFeed([v], [], T(5)).negotiations[0]!;
     expect(n.items[0]).toMatchObject({ text: "Is [link hidden] where I pay?" });
     expect(n.items[1]).toMatchObject({ kind: "claim_checked", link: null });
+    expect(n.items[2]).toMatchObject({ kind: "claim_checked", link: { url: "https://shopx.example/p/1", label: "shopx.example" } });
     expect(JSON.stringify(n)).not.toContain(url);
+    expect(JSON.stringify(n)).not.toContain(encodeURIComponent(url));
   });
 
   it("links MCP tool calls to the negotiation their connection started", () => {

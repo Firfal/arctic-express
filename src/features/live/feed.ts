@@ -124,7 +124,11 @@ function competitorLink(url: string, checkoutUrls: ReadonlySet<string>): LiveEve
     const source = new URL(url);
     if (source.username || source.password || checkoutUrls.has(url) ||
         /(^|\.)creem\.io\.?$/.test(source.hostname)) return null;
-    return { url, label: source.host.replace(/^www\./, "") };
+    // Keep source paths visible without exposing parameters or fragments that
+    // could carry a private redirect target.
+    source.search = "";
+    source.hash = "";
+    return { url: source.href, label: source.host.replace(/^www\./, "") };
   } catch {
     return null;
   }
