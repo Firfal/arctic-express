@@ -83,7 +83,47 @@ describe("public routes against a seeded database", () => {
   });
 
   // Issue #5 routes are real now (PR #15), issue #4 routes too (PR #18): checked below against the real behaviour.
-  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4);
+  // Issue #3 routes are real since PR #22: checked below too.
+  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4 && r.issue !== 3);
+
+  describe("pricing routes (issue #3, real since PR #22)", () => {
+    it("POST /api/pricing/run answers 200 with no CORS header; without the market service nothing moves", async () => {
+      const { POST } = await import("@/app/api/pricing/run/route");
+      const { GET: products } = await import("@/app/api/products/route");
+      const before = (await products().json()) as { products: { id: string; listPriceCents: number }[] };
+      const res = await POST();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const body = (await res.json()) as { report: { status: string; changes: unknown[]; runId: string } };
+      expect(body.report.status).toBe("completed");
+      expect(body.report.changes).toEqual([]);
+      const after = (await products().json()) as { products: { id: string; listPriceCents: number }[] };
+      expect(after.products).toEqual(before.products);
+    });
+
+    it("GET /api/pricing/report answers 200 with no CORS header and the latest run", async () => {
+      const { GET } = await import("@/app/api/pricing/report/route");
+      const res = await GET();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const body = (await res.json()) as { report: { runId: string; status: string } | null };
+      expect(body.report?.status).toBe("completed");
+    });
+
+    it("GET /api/products still leaks no cost or floor after a pricing run", async () => {
+      const { GET } = await import("@/app/api/products/route");
+      const text = await GET().text();
+      expect(text).not.toMatch(/cost|margin|floor/i);
+      for (const n of [5300, 10500, 22000, 3200, 6800, 14500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
+    });
+
+    it("OPTIONS preflight is not offered on the pricing routes", async () => {
+      const run = (await import("@/app/api/pricing/run/route")) as Record<string, unknown>;
+      const report = (await import("@/app/api/pricing/report/route")) as Record<string, unknown>;
+      expect(run.OPTIONS).toBeUndefined();
+      expect(report.OPTIONS).toBeUndefined();
+    });
+  });
 
   describe("admin routes (issue #4, real since PR #18)", () => {
     const putReq = (productId: string, body: unknown) =>
