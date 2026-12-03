@@ -23,18 +23,42 @@
  */
 import "server-only";
 import type { NegotiationService } from "@/lib/contract";
-import { NotImplementedError } from "@/lib/http";
+import { createCheckoutForDeal } from "@/features/checkout";
+import { checkCompetitorClaim } from "@/features/market";
+import { createNegotiationEngine } from "./engine";
+import type { ModelClient } from "./model";
+import { createModelClientFromEnv } from "./model-env";
+import type { NegotiationState } from "./policy";
 
-const ISSUE = 5;
+export { createNegotiationEngine, NegotiationError, type EngineOptions } from "./engine";
+export { ModelNotConfiguredError, type ModelClient, type ModelReply, type ModelRequest } from "./model";
+export { createModelClientFromEnv } from "./model-env";
+export { errorResponse, readJsonBody } from "./http";
 
-export const startNegotiation: NegotiationService["startNegotiation"] = async () => {
-  throw new NotImplementedError(ISSUE, "Starting a negotiation");
+// Kept across hot reloads in `next dev`, like the database connection, so that a
+// reload in the middle of a chat does not forget what was already checked.
+const globalForEngine = globalThis as unknown as {
+  __arcticNegotiationStates?: Map<string, NegotiationState>;
+  __arcticNegotiationModel?: ModelClient;
 };
 
-export const getNegotiation: NegotiationService["getNegotiation"] = async () => {
-  throw new NotImplementedError(ISSUE, "Reading a negotiation");
-};
+let engine: NegotiationService | undefined;
 
-export const postBuyerMessage: NegotiationService["postBuyerMessage"] = async () => {
-  throw new NotImplementedError(ISSUE, "Answering a buyer message");
-};
+function defaultEngine(): NegotiationService {
+  engine ??= createNegotiationEngine({
+    getModel: () => (globalForEngine.__arcticNegotiationModel ??= createModelClientFromEnv()),
+    checkout: { createCheckoutForDeal: (dealId) => createCheckoutForDeal(dealId) },
+    market: { checkCompetitorClaim: (productId, input) => checkCompetitorClaim(productId, input) },
+    states: (globalForEngine.__arcticNegotiationStates ??= new Map()),
+  });
+  return engine;
+}
+
+export const startNegotiation: NegotiationService["startNegotiation"] = (input) =>
+  defaultEngine().startNegotiation(input);
+
+export const getNegotiation: NegotiationService["getNegotiation"] = (negotiationId) =>
+  defaultEngine().getNegotiation(negotiationId);
+
+export const postBuyerMessage: NegotiationService["postBuyerMessage"] = (negotiationId, input) =>
+  defaultEngine().postBuyerMessage(negotiationId, input);
