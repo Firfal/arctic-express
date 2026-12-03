@@ -8,6 +8,8 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 data/
+deploy/.state/
+*.pem
 .venv/
 __pycache__/
 .DS_Store

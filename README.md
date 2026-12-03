@@ -81,6 +81,20 @@ npm run db:reset         # delete the local database and seed it again
 
 All three checks must pass before you open a pull request.
 
+## Hosting
+
+The demo runs on one small AWS EC2 instance in Stockholm, with HTTPS and no domain name to buy. The scripts are in `deploy/` and the runbook is [`deploy/README.md`](deploy/README.md): what you need, the commands in order, rollback, logs, cost and teardown.
+
+```bash
+export AWS_PROFILE=<your profile>
+deploy/provision.sh     # once: creates the instance and prints the URL
+deploy/push-env.sh      # sends .env to the host
+deploy/deploy.sh        # puts the latest main online (the one command for every later deploy)
+deploy/ctl.sh seed      # once: demo store and products
+```
+
+Do not deploy during a demo: it restarts the app and drops the negotiations in progress. The local fallback stays `npm run dev` plus a tunnel.
+
 ## Links
 
 - Notes and market research: https://app.notion.com/p/42bf9555857f808eb7ade1a308aa9ef1
