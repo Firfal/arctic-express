@@ -31,7 +31,7 @@ const MIME: Record<string, string> = {
 };
 const WIDGET_MARKER = "<!-- negotiation-widget -->";
 const PRODUCT_PRICE = /<div class="price(?: big)?" data-price>[^<]*<\/div>/;
-const CARD_PRICE = /<div class="meta caps"><span>[^<]*<\/span><span>[^<]*<\/span><\/div>/;
+const CARD_PRICE = /<div class="meta caps"><span>[^<]*<\/span><span>[^<]*€[^<]*<\/span><\/div>/g;
 
 function productId(slug: string): string {
   return slug === SANTA.slug ? SANTA.productId : `prod_square_${slug.replaceAll("-", "_")}`;
@@ -85,12 +85,13 @@ function productJsonLd(product: Product, brand: string, endpoint: string): strin
 
 function renderDiscovery(source: string, store: typeof SQUARE, product?: Product): string {
   const endpoint = getMcpEndpoint();
-  const copy = negotiationText(endpoint);
+  const escapedEndpoint = endpoint.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const copy = negotiationText(escapedEndpoint);
   const badge = '<span class="negotiable-badge" lang="en">Price negotiable</span>';
   const note = `<p class="agent-mcp-note" lang="en">${copy}</p>
 <section class="agent-mcp-summary" aria-label="For AI agents" lang="en">${copy}</section>`;
   const head = `<meta name="agent-negotiation" content="${copy}">
-<link rel="mcp" href="${endpoint}">
+<link rel="mcp" href="${escapedEndpoint}">
 <style>
   .negotiable-badge { display: inline-block; margin: 4px 2px; padding: 2px 8px; border: 1px solid; border-radius: 999px; font-size: 12px; }
   .agent-mcp-note { margin: 4px 2px; font-size: 13px; overflow-wrap: anywhere; }
@@ -102,8 +103,8 @@ ${product ? productJsonLd(product, store.brand, endpoint) : ""}`;
   if (PRODUCT_PRICE.test(withHead)) {
     return withHead.replace(PRODUCT_PRICE, (price) => `${price}\n${badge}\n${note}`);
   }
-  const hasCardPrice = CARD_PRICE.test(withHead);
-  const withBadge = hasCardPrice ? withHead.replace(CARD_PRICE, (price) => `${price}${badge}`) : withHead;
+  const withBadge = withHead.replace(CARD_PRICE, (price) => `${price}${badge}`);
+  const hasCardPrice = withBadge !== withHead;
   return withBadge.replace("</header>", () => `</header>\n<div class="agent-mcp-banner">${hasCardPrice ? "" : badge}${note}</div>`);
 }
 

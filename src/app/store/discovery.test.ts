@@ -46,3 +46,12 @@ it.each([
     ],
   });
 });
+
+it("marks each priced catalog card as negotiable", async () => {
+  const response = await GET(new Request("https://shop.example/store/square/boutique.html"), {
+    params: Promise.resolve({ asset: ["square", "boutique.html"] }),
+  });
+  const html = await response.text();
+  expect(response.status).toBe(200);
+  expect([...html.matchAll(/<span class="negotiable-badge"/g)]).toHaveLength(6);
+});

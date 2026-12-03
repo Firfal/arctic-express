@@ -22,7 +22,6 @@ ASSURE = DELIVERY + " " + RETURNS
 CHECKOUT = {"shopifyDomain": "", "variants": {}}
 
 
-
 # To fill in before going live (highlighted on the legal pages).
 def todo(label):
     return f'<span class="tbc">[to fill in: {label}]</span>'
