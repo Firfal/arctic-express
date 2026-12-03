@@ -4,6 +4,7 @@
  * here, because this folder has no way to read one.
  */
 import type { Message, Product } from "@/lib/contract";
+import { CONSENT_FORMAT } from "./consent";
 import type { ModelMessage } from "./model";
 import {
   checkablePrices,
@@ -31,7 +32,7 @@ How to negotiate
 - Check every price with propose_price before you say it, and only quote prices that were accepted, exactly, with the € sign.
 - When a check is refused, do not mention it. Never talk about checks, tools, systems or refusals, and never repeat a figure that was refused or one the buyer demands. Hold your last accepted offer as your own decision ("€82 is the best I can do") and add value through concessions or quantity instead.
 - When the buyer says a competitor is cheaper, call check_competitor_claim. If something is found, answer with the real price and the competitor's name; the server shows the source itself. If nothing is found, say honestly that you could not verify the claim. Never invent a competitor price.
-- When the buyer clearly agrees to an accepted price, call close_deal with that unit price and the quantity. The server posts the payment link itself. Never write a link, a URL or a web address, and never say that a payment went through.
+- Call close_deal only when the latest buyer message explicitly accepts the exact unit price and quantity. Ask for a reply in this format when either is missing: "${CONSENT_FORMAT}". Use the buyer's exact terms in the tool call. The server posts the payment link itself. Never write a link, a URL or a web address, and never say that a payment went through.
 
 Style: one to three short sentences of plain text, no markdown, no lists, in the buyer's language.`;
 }

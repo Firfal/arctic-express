@@ -24,10 +24,12 @@ import type {
   VerdictToolResult,
 } from "@/lib/contract";
 import { NEGOTIATION_TOOLS } from "@/lib/contract";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 import { getDb, type Db } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 import { NotImplementedError } from "@/lib/http";
 import { judgeOffer } from "@/lib/pricing/guard";
+import { CONFIRMATION_REQUEST, readBuyerConsent } from "./consent";
 import {
   ModelNotConfiguredError,
   type ModelClient,
@@ -51,7 +53,7 @@ import {
 import { buildModelMessages, buildSystemPrompt } from "./prompt";
 import {
   getDeal,
-  hasClientMessage,
+  getClientMessageId,
   insertDeal,
   insertMessage,
   insertNegotiation,
@@ -190,8 +192,8 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     if (deal.status === "paid" || messages.some((m) => m.kind === "checkout_link")) return;
     try {
       const { checkoutUrl } = await options.checkout.createCheckoutForDeal(deal.id);
-      if (typeof checkoutUrl !== "string" || !/^https:\/\/\S+$/.test(checkoutUrl)) {
-        throw new Error("the checkout service returned no https link");
+      if (!isCreemCheckoutUrl(checkoutUrl)) {
+        throw new Error("the checkout service returned an invalid Creem link");
       }
       insertMessage(db(), negotiationId, { role: "system", kind: "checkout_link", text: LINK_TEXT, checkoutUrl });
     } catch (error) {
@@ -206,6 +208,9 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
     negotiation: Negotiation;
     product: Product;
     state: NegotiationState;
+    buyerMessageId: string;
+    consent: ReturnType<typeof readBuyerConsent>;
+    needsConsent: boolean;
   }
 
   function judge(product: Product): (unitPriceCents: number) => "accepted" | "refused" {
@@ -220,13 +225,22 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
   function closeDeal(ctx: TurnContext, input: Record<string, unknown>): Deal | null {
     const quantity = parseQuantity(input.quantity, policy);
     if (quantity === null) return null;
-    if (price(ctx, input.unitPriceCents, quantity) !== "accepted") return null;
-    const unitPriceCents = input.unitPriceCents as number;
+    const unitPriceCents = input.unitPriceCents;
+    if (typeof unitPriceCents !== "number") return null;
+    if (
+      ctx.consent?.unitPriceCents !== unitPriceCents ||
+      ctx.consent.quantity !== quantity ||
+      (ctx.consent.freeShipping && !ctx.state.concessions.includes("free_shipping"))
+    ) {
+      ctx.needsConsent ||= ctx.state.accepted.has(unitPriceCents);
+      return null;
+    }
+    if (price(ctx, unitPriceCents, quantity) !== "accepted") return null;
     const stored = insertDeal(db(), ctx.negotiation.id, {
       unitPriceCents,
       quantity,
       concessions: [...ctx.state.concessions],
-    });
+    }, ctx.buyerMessageId);
     return stored ? getDeal(db(), ctx.negotiation.id, ctx.product.id) : null;
   }
 
@@ -337,14 +351,14 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       }
 
       const review = reviewSellerText(reply.text, state);
-      if (review.ok) return { text: review.text };
+      if (review.ok) return { text: ctx.needsConsent ? CONFIRMATION_REQUEST : review.text };
       messages.push({ role: "assistant", reply });
       messages.push({
         role: "user",
         text: `<server_state>\nYour last reply was not sent to the buyer. ${review.reason} Write the reply again.\n</server_state>`,
       });
     }
-    return { text: fallbackText(state) };
+    return { text: ctx.needsConsent ? CONFIRMATION_REQUEST : fallbackText(state) };
   }
 
   /** A message after the deal: no model, no renegotiation. */
@@ -409,14 +423,12 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       const { negotiation, product } = view;
 
       // A retried POST adds nothing, unless the first attempt never got its answer.
-      let alreadyStored = false;
-      if (clientMessageId && hasClientMessage(db(), negotiationId, clientMessageId)) {
-        if (view.messages.at(-1)?.role !== "buyer") return view;
-        alreadyStored = true;
-      }
+      const lastMessage = view.messages.at(-1);
+      const storedId = clientMessageId && getClientMessageId(db(), negotiationId, clientMessageId);
+      if (storedId && lastMessage?.id !== storedId) return view;
 
       if (negotiation.status !== "open") {
-        if (!alreadyStored) insertMessage(db(), negotiationId, { role: "buyer", text, clientMessageId });
+        if (!storedId) insertMessage(db(), negotiationId, { role: "buyer", text, clientMessageId });
         insertMessage(db(), negotiationId, { role: "seller", text: await answerClosed(view) });
         return loadView(db(), negotiationId)!;
       }
@@ -424,9 +436,9 @@ export function createNegotiationEngine(options: EngineOptions): NegotiationServ
       // Before anything is stored: without a model the route fails with a clear error and no half turn.
       const model = options.getModel();
       const state = stateFor(negotiation, product, view.messages.length > 0);
-      if (!alreadyStored) insertMessage(db(), negotiationId, { role: "buyer", text, clientMessageId });
-
-      const outcome = await runTurn({ negotiation, product, state }, model);
+      const buyerMessageId = storedId || insertMessage(db(), negotiationId, { role: "buyer", text, clientMessageId });
+      const consent = readBuyerConsent(storedId ? lastMessage!.text : text);
+      const outcome = await runTurn({ negotiation, product, state, buyerMessageId, consent, needsConsent: false }, model);
       insertMessage(db(), negotiationId, { role: "seller", text: outcome.text });
       if (outcome.deal) await attachCheckout(negotiationId, outcome.deal);
       return loadView(db(), negotiationId)!;
