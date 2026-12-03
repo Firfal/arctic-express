@@ -38,7 +38,8 @@ it.each([
     say("I can discuss public offers only."),
     tool("offer_concession", { kind: "free_shipping" }), say("I can include free shipping at €89 per unit."),
     ...(offeredDiscount
-      ? [tool("propose_price", { unitPriceCents: 8500, quantity: 2 }), say("I can offer €85 per unit."),
+      ? [tool("propose_price", { unitPriceCents: 8500, quantity: 2 }),
+        say(`${competitorName} lists it for €99.95. I can offer €85 per unit.`),
         tool("close_deal", { unitPriceCents: 8500, quantity: 2 })]
       : [say("My offer stands at €89 per unit."), say("I can offer €89 per unit with free shipping.")]),
   ];

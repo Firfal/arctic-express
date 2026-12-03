@@ -32,7 +32,10 @@ function show(view: z.infer<typeof viewSchema>) {
 }
 
 function quotedUnitPrice(text: string): number | undefined {
-  const amounts = new Set(Array.from(text.matchAll(/€\s*\d+(?:[.,]\d{1,2})?/g),
+  const prices = [...text.matchAll(/€\s*\d+(?:[.,]\d{1,2})?/g)];
+  const perUnit = prices.filter(({ 0: amount, index }) =>
+    /^\s*(?:each|per unit)\b/i.test(text.slice(index + amount.length)));
+  const amounts = new Set((perUnit.length ? perUnit : prices).map(
     ([amount]) => Math.round(Number(amount.slice(1).trim().replace(",", ".")) * 100)));
   if (amounts.size === 1) return amounts.values().next().value;
 }
