@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompetitorPrice, MarketBrief } from "@/lib/contract";
 import { openDb, type Db } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 import { DEMO_PRODUCTS, seedDemoStore } from "@/lib/db/seed";
 import { NotImplementedError } from "@/lib/http";
 import { formatEuro } from "./format";
-import { getReportView, readLatestReport, runPricing, type PricingMarket } from "./index";
+import { getReportView, MARKET_TIMEOUT_MS, readLatestReport, runPricing, type PricingMarket } from "./index";
 import { decidePrice, FLOOR_HELD_PHRASE, medianCents, NO_MARKET_DATA_PHRASE } from "./rule";
 
 const BASE_LAYER = "prod_demo_base_layer"; // list 8900, floor 5300
@@ -257,6 +257,74 @@ describe("runPricing", () => {
     expect(DEMO_PRODUCTS.map((p) => price(p.id))).toEqual(after);
     expect(second.changes).toEqual([]);
     expect(rowsOf(second.runId)).toHaveLength(3);
+  });
+
+  it("counts the same source page once, keeping its most recent price", async () => {
+    const market = fakeMarket({ [BASE_LAYER]: [8100, 8800, 8900] });
+    const refresh = market.refreshMarketBrief;
+    market.refreshMarketBrief = async (productId) => {
+      const brief = await refresh(productId);
+      const first = brief.competitorPrices[0];
+      if (first) {
+        brief.competitorPrices.push(
+          { ...first, id: "dup_old", sourceUrl: first.sourceUrl.replace("https://", "https://www.") + "/#top" },
+          { ...first, id: "dup_new", priceCents: 8200, fetchedAt: "2026-12-03T09:00:00.000Z" },
+        );
+      }
+      return brief;
+    };
+    const report = await runPricing({ db, market, now: () => DAY_1 });
+    expect(price(BASE_LAYER)).toBe(8800); // 8200, 8800, 8900 -> median 8800
+    expect(report.competitorPrices.filter((p) => p.productId === BASE_LAYER).map((p) => p.priceCents).sort()).toEqual([
+      8200, 8800, 8900,
+    ]);
+  });
+
+  it("records a timeout as no market data and still completes", async () => {
+    vi.useFakeTimers();
+    try {
+      const market = fakeMarket({ [BOOTS]: [15000] });
+      const refresh = market.refreshMarketBrief;
+      market.refreshMarketBrief = (productId) =>
+        productId === BASE_LAYER ? new Promise<MarketBrief>(() => {}) : refresh(productId);
+      market.getMarketBrief = () => new Promise<MarketBrief | null>(() => {});
+      const pending = runPricing({ db, market, now: () => DAY_1 });
+      await vi.advanceTimersByTimeAsync(MARKET_TIMEOUT_MS + 6_000);
+      const report = await pending;
+      expect(report.status).toBe("completed");
+      expect(price(BASE_LAYER)).toBe(8900);
+      expect(price(BOOTS)).toBe(15000);
+      expect(rowsOf(report.runId).find((r) => r.product_id === BASE_LAYER)!.reason).toContain(
+        `${NO_MARKET_DATA_PHRASE}: the market search timed out`,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("closes a run left 'running' by a crash, and the next run goes through", async () => {
+    db.prepare("INSERT INTO pricing_runs (id, status, started_at) VALUES ('run_crashed', 'running', ?)").run(
+      "2026-12-03T07:00:00.000Z",
+    );
+    const report = await runPricing({ db, market: fakeMarket({ [BASE_LAYER]: [8500] }), now: () => DAY_1 });
+    expect(report.status).toBe("completed");
+    expect(price(BASE_LAYER)).toBe(8500);
+    const statuses = db.prepare("SELECT id, status FROM pricing_runs ORDER BY started_at").all();
+    expect(statuses).toEqual([
+      { id: "run_crashed", status: "failed" },
+      { id: report.runId, status: "completed" },
+    ]);
+  });
+
+  it("counts the day's 10% from a price the merchant set by hand after a run", async () => {
+    const market = fakeMarket({ [BASE_LAYER]: [6000] });
+    await runPricing({ db, market, now: () => DAY_1 });
+    expect(price(BASE_LAYER)).toBe(8100);
+    db.prepare("UPDATE products SET list_price_cents = 10000 WHERE id = ?").run(BASE_LAYER); // by hand
+    await runPricing({ db, market, now: () => "2026-12-03T10:00:00.000Z" });
+    expect(price(BASE_LAYER)).toBe(9000); // 10% under 10000, not held to the 8900 band
+    await runPricing({ db, market, now: () => "2026-12-03T11:00:00.000Z" });
+    expect(price(BASE_LAYER)).toBe(9000); // still once a day
   });
 
   it("leaves the price alone and says so if the database refuses the change", async () => {

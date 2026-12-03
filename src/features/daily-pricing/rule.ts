@@ -50,6 +50,14 @@ export function medianCents(values: readonly Cents[]): Cents | null {
   return sorted.length % 2 === 1 ? upper : Math.floor(((sorted[mid - 1] as Cents) + upper) / 2);
 }
 
+/** Twice the true median: an integer even when the median falls on a half cent. */
+function twiceMedian(values: readonly Cents[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const upper = sorted[mid] as Cents;
+  return sorted.length % 2 === 1 ? 2 * upper : (sorted[mid - 1] as Cents) + upper;
+}
+
 export function roundUpToClean(cents: Cents): Cents {
   return Math.ceil(cents / CLEAN_STEP_CENTS) * CLEAN_STEP_CENTS;
 }
@@ -82,6 +90,9 @@ export function decidePrice(input: DecisionInput): Decision {
   if (market === null) {
     return keep(`${NO_MARKET_DATA_PHRASE}: no competitor price was found, so the price was left unchanged.`);
   }
+  // Twice the true median, so that a half cent (even count) is kept as an integer
+  // until the whole-euro rounding, which goes toward the current price.
+  const twiceMarket = twiceMedian(competitorPricesCents);
   const seen = `the market median is ${formatEuro(market)} across ${competitors(competitorPricesCents.length)}`;
   if (floorCents === null) {
     return keep(`No floor is set for this product, so its price is never changed automatically (${seen}).`, {
@@ -90,8 +101,9 @@ export function decidePrice(input: DecisionInput): Decision {
   }
 
   // 1. Toward the median, at most MAX_MOVE_PERCENT of the day's opening price.
+  const marketIsLower = twiceMarket < 2 * currentCents;
   const maxMove = Math.floor((anchorCents * MAX_MOVE_PERCENT) / 100);
-  let target = market;
+  let target = marketIsLower ? Math.ceil(twiceMarket / 2) : Math.floor(twiceMarket / 2);
   let capped = false;
   if (target < anchorCents - maxMove) {
     target = anchorCents - maxMove;
@@ -102,14 +114,13 @@ export function decidePrice(input: DecisionInput): Decision {
   }
 
   // 2. A whole euro, rounded toward the current price: never past the cap, never past the market.
-  const marketIsLower = market < currentCents;
   if (target < currentCents) target = Math.min(roundUpToClean(target), currentCents);
   else if (target > currentCents) target = Math.max(roundDownToClean(target), currentCents);
 
   // 3. The floor. A decrease stops at the lowest clean price at or above it.
   const lowest = lowestCleanPriceAtOrAbove(floorCents);
   let floorHeld = false;
-  if (market < floorCents && marketIsLower && target <= lowest) {
+  if (twiceMarket < 2 * floorCents && marketIsLower && target <= lowest) {
     floorHeld = true;
     target = Math.min(lowest, currentCents);
   }

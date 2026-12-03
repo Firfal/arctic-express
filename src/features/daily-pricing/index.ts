@@ -75,16 +75,56 @@ interface MarketAnswer {
   cached: boolean;
 }
 
+/** How long one market call may take before the product is recorded as "no market data". */
+export const MARKET_TIMEOUT_MS = 20_000;
+/** The cached brief is local: it gets a short wait. */
+const CACHED_BRIEF_TIMEOUT_MS = 5_000;
+/** A run still marked "running" after this long has crashed: it is closed as failed. */
+const STALE_RUN_MS = 2 * 60_000;
+
+class MarketTimeoutError extends Error {}
+
+/** Resolves like `call()`, or rejects with MarketTimeoutError after `ms`. Never hangs. */
+function withTimeout<T>(call: () => Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new MarketTimeoutError("The market search timed out.")), ms);
+    Promise.resolve()
+      .then(call)
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
+/** The same page listed twice is one source: host without www, no fragment, no trailing slash. */
+function sourceKey(sourceUrl: string): string {
+  try {
+    const url = new URL(sourceUrl);
+    const path = url.pathname.replace(/\/+$/, "");
+    return `${url.host.toLowerCase().replace(/^www\./, "")}${path}${url.search}`;
+  } catch {
+    return sourceUrl;
+  }
+}
+
 function usablePrices(productId: string, brief: MarketBrief | null): CompetitorPrice[] {
   if (!brief || !Array.isArray(brief.competitorPrices)) return [];
-  return brief.competitorPrices.filter(
+  const valid = brief.competitorPrices.filter(
     (price) =>
       price.productId === productId &&
       Number.isSafeInteger(price.priceCents) &&
       price.priceCents > 0 &&
       price.currency === "EUR" &&
+      typeof price.sourceUrl === "string" &&
       /^https?:\/\/./.test(price.sourceUrl),
   );
+  // One price per source page, the most recently fetched, so a repeated page cannot skew the median.
+  const bySource = new Map<string, CompetitorPrice>();
+  for (const price of valid) {
+    const key = sourceKey(price.sourceUrl);
+    const kept = bySource.get(key);
+    if (!kept || String(price.fetchedAt) > String(kept.fetchedAt)) bySource.set(key, price);
+  }
+  return [...bySource.values()];
 }
 
 async function askMarket(market: PricingMarket, productId: string): Promise<MarketAnswer> {
@@ -92,11 +132,11 @@ async function askMarket(market: PricingMarket, productId: string): Promise<Mark
   let cached = false;
   let failure: unknown = null;
   try {
-    brief = await market.refreshMarketBrief(productId);
+    brief = await withTimeout(() => market.refreshMarketBrief(productId), MARKET_TIMEOUT_MS);
   } catch (error) {
     failure = error;
     try {
-      brief = await market.getMarketBrief(productId);
+      brief = await withTimeout(() => market.getMarketBrief(productId), CACHED_BRIEF_TIMEOUT_MS);
       cached = brief !== null;
     } catch {
       brief = null;
@@ -104,37 +144,41 @@ async function askMarket(market: PricingMarket, productId: string): Promise<Mark
   }
   const prices = usablePrices(productId, brief);
   if (prices.length > 0) return { prices, missing: null, cached };
-  if (failure instanceof NotImplementedError) {
-    return {
-      prices,
-      cached: false,
-      missing: `${NO_MARKET_DATA_PHRASE}: the market search is not connected yet, so the price was left unchanged.`,
-    };
-  }
-  if (failure !== null) {
-    return {
-      prices,
-      cached: false,
-      missing: `${NO_MARKET_DATA_PHRASE}: the market search failed, so the price was left unchanged.`,
-    };
-  }
-  return {
-    prices,
-    cached: false,
-    missing: `${NO_MARKET_DATA_PHRASE}: no competitor price was found, so the price was left unchanged.`,
-  };
+  let why = "no competitor price was found";
+  if (failure instanceof NotImplementedError) why = "the market search is not connected yet";
+  else if (failure instanceof MarketTimeoutError) why = "the market search timed out";
+  else if (failure !== null) why = "the market search failed";
+  return { prices, cached: false, missing: `${NO_MARKET_DATA_PHRASE}: ${why}, so the price was left unchanged.` };
 }
 
-/** The list price before today's first automatic change, or null if nothing moved today. */
-function openingPriceToday(db: Db, productId: string, now: string): Cents | null {
-  const row = db
+/**
+ * The price the day's 10% is counted from: the list price before today's first
+ * automatic change, or the price the merchant set by hand later in the day.
+ * A hand change shows as a price that no recorded change explains.
+ */
+function anchorPriceToday(db: Db, productId: string, now: string, currentCents: Cents): Cents {
+  const changes = db
     .prepare(
-      `SELECT old_price_cents FROM price_changes
+      `SELECT old_price_cents, new_price_cents FROM price_changes
        WHERE product_id = ? AND old_price_cents <> new_price_cents AND substr(created_at, 1, 10) = ?
-       ORDER BY created_at ASC, rowid ASC LIMIT 1`,
+       ORDER BY created_at ASC, rowid ASC`,
     )
-    .get(productId, now.slice(0, 10)) as { old_price_cents: number } | undefined;
-  return row ? row.old_price_cents : null;
+    .all(productId, now.slice(0, 10)) as { old_price_cents: number; new_price_cents: number }[];
+  let anchor = currentCents;
+  let expected: Cents | null = null;
+  for (const change of changes) {
+    if (expected === null || change.old_price_cents !== expected) anchor = change.old_price_cents;
+    expected = change.new_price_cents;
+  }
+  return expected !== null && expected !== currentCents ? currentCents : anchor;
+}
+
+/** Close runs left "running" by a crash, so the report never shows one forever. */
+function closeStaleRuns(db: Db, now: string): void {
+  const limit = new Date(Date.parse(now) - STALE_RUN_MS).toISOString();
+  db.prepare(
+    "UPDATE pricing_runs SET status = 'failed', finished_at = ? WHERE status = 'running' AND started_at < ?",
+  ).run(now, limit);
 }
 
 function toSources(prices: CompetitorPrice[]): StoredSource[] {
@@ -154,7 +198,9 @@ export async function runPricing(deps: PricingDeps = {}): Promise<PricingReport>
   const now = deps.now ?? nowIso;
 
   const runId = newId("run");
-  db.prepare("INSERT INTO pricing_runs (id, status, started_at) VALUES (?, 'running', ?)").run(runId, now());
+  const startedAt = now();
+  closeStaleRuns(db, startedAt);
+  db.prepare("INSERT INTO pricing_runs (id, status, started_at) VALUES (?, 'running', ?)").run(runId, startedAt);
 
   try {
     const products = listProducts(db);
@@ -182,7 +228,7 @@ export async function runPricing(deps: PricingDeps = {}): Promise<PricingReport>
         const rules = getPricingRules(product.id, db);
         const decision = decidePrice({
           currentCents: oldPriceCents,
-          anchorCents: openingPriceToday(db, product.id, at) ?? oldPriceCents,
+          anchorCents: anchorPriceToday(db, product.id, at, oldPriceCents),
           floorCents: rules ? computeFloorCents(rules) : null,
           competitorPricesCents: answer.prices.map((price) => price.priceCents),
         });
