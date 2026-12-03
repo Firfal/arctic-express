@@ -685,6 +685,7 @@ function init(cfg) {
     channel: 'widget',
     buyerLabel: cfg.buyerLabel || null,
     negotiationId: cfg.negotiationId || null,
+    negotiationToken: cfg.negotiationToken || null,
     seen: (id) => state.seen.has(id)
   };
   const brand = cfg.brand || {};

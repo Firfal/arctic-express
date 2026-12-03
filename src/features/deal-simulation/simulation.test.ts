@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { POST as receiveWebhook } from "@/app/api/creem/webhook/route";
 import { GET as getNegotiation } from "@/app/api/negotiations/[negotiationId]/route";
 import { POST as simulate } from "@/app/deal/[id]/simulate/route";
+import { issueWidgetToken } from "@/features/negotiation";
 import type { GetNegotiationResponse } from "@/lib/contract";
 import { getDb, type Db } from "@/lib/db";
 import { seedDemoStore } from "@/lib/db/seed";
@@ -52,7 +53,9 @@ function readDeal(id: string) {
 }
 
 async function readNegotiation(negotiationId: string): Promise<GetNegotiationResponse> {
-  const request = new Request(`http://localhost/api/negotiations/${negotiationId}`);
+  const request = new Request(`http://localhost/api/negotiations/${negotiationId}`, {
+    headers: { "X-Negotiation-Token": issueWidgetToken(negotiationId, db) },
+  });
   const response = await getNegotiation(request, { params: Promise.resolve({ negotiationId }) });
   expect(response.status).toBe(200);
   return (await response.json()) as GetNegotiationResponse;

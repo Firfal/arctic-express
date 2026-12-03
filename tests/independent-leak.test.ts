@@ -208,6 +208,10 @@ describe("public routes against a seeded database", () => {
     const ctx = (negotiationId: string) => ({ params: Promise.resolve({ negotiationId }) });
     const post = (path: string, body: string, type = "application/json") =>
       new Request(`http://localhost${path}`, { method: "POST", headers: { "content-type": type }, body });
+    function withToken(request: Request, token: string): Request {
+      request.headers.set("X-Negotiation-Token", token);
+      return request;
+    }
 
     it("POST /api/negotiations creates a negotiation (201) and the view carries no cost or floor", async () => {
       const { POST } = await load("/api/negotiations");
@@ -216,10 +220,11 @@ describe("public routes against a seeded database", () => {
         {},
       );
       expect(res.status).toBe(201);
-      const text = await res.text();
+      const { token, ...body } = (await res.json()) as contract.StartNegotiationResponse;
+      expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
+      const text = JSON.stringify(body);
       expect(text).not.toMatch(/cost|margin|floor|pricing_rules/i);
       for (const n of [5300, 3200, 600, 1500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
-      const body = JSON.parse(text) as { view: { negotiation: { id: string; status: string }; messages: unknown[] } };
       expect(body.view.negotiation.status).toBe("open");
       expect(body.view.messages).toEqual([]);
     });
@@ -245,9 +250,13 @@ describe("public routes against a seeded database", () => {
           post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "human", channel: "widget" })),
           {},
         )
-      ).json()) as { view: { negotiation: { id: string } } };
-      const res = await GET(new Request("http://localhost/x"), ctx(created.view.negotiation.id));
+      ).json()) as contract.StartNegotiationResponse;
+      const id = created.view.negotiation.id;
+      expect((await GET(new Request("http://localhost/x"), ctx(id))).status).toBe(404);
+      expect((await GET(withToken(new Request("http://localhost/x"), "x".repeat(22)), ctx(id))).status).toBe(404);
+      const res = await GET(withToken(new Request("http://localhost/x"), created.token), ctx(id));
       expect(res.status).toBe(200);
+      expect(await res.json()).not.toHaveProperty("token");
     });
 
     it("POST .../messages: unknown negotiation is 404, empty text is 400, no model key is 503 with no half turn", async () => {
@@ -257,16 +266,20 @@ describe("public routes against a seeded database", () => {
       expect((await postMsg(post("/x", JSON.stringify({ text: "hi" })), ctx("neg_unknown"))).status).toBe(404);
       const created = (await (
         await POST(post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "agent", channel: "mcp" })), {})
-      ).json()) as { view: { negotiation: { id: string } } };
+      ).json()) as contract.StartNegotiationResponse;
       const id = created.view.negotiation.id;
-      expect((await postMsg(post("/x", JSON.stringify({ text: "  " })), ctx(id))).status).toBe(400);
+      const message = (text: string) => withToken(post("/x", JSON.stringify({ text })), created.token);
+      expect((await postMsg(post("/x", JSON.stringify({ text: "hello" })), ctx(id))).status).toBe(404);
+      expect((await postMsg(message("  "), ctx(id))).status).toBe(400);
+      expect((await postMsg(message("a".repeat(2001)), ctx(id))).status).toBe(400);
+      expect((await postMsg(message("a".repeat(16_384)), ctx(id))).status).toBe(400);
 
       const saved = { p: process.env.NEGOTIATION_MODEL_PROVIDER, a: process.env.ANTHROPIC_API_KEY, t: process.env.ANTHROPIC_AUTH_TOKEN };
       process.env.NEGOTIATION_MODEL_PROVIDER = "anthropic";
       delete process.env.ANTHROPIC_API_KEY;
       delete process.env.ANTHROPIC_AUTH_TOKEN;
       try {
-        const res = await postMsg(post("/x", JSON.stringify({ text: "hello" })), ctx(id));
+        const res = await postMsg(message("hello"), ctx(id));
         expect(res.status).toBe(503);
         const body = (await res.json()) as { error: { message: string } };
         expect(body.error.message).toMatch(/ANTHROPIC_API_KEY/);
@@ -276,8 +289,48 @@ describe("public routes against a seeded database", () => {
         if (saved.a !== undefined) process.env.ANTHROPIC_API_KEY = saved.a;
         if (saved.t !== undefined) process.env.ANTHROPIC_AUTH_TOKEN = saved.t;
       }
-      const view = (await (await GET(new Request("http://localhost/x"), ctx(id))).json()) as { view: { messages: unknown[] } };
+      const res = await GET(withToken(new Request("http://localhost/x"), created.token), ctx(id));
+      const view = (await res.json()) as contract.GetNegotiationResponse;
       expect(view.view.messages).toEqual([]);
+    });
+
+    it("caps persisted buyer messages and allows a retry at the cap", async () => {
+      const { getDb, newId, nowIso } = await import("@/lib/db");
+      const { POST: start } = await load("/api/negotiations");
+      const { POST: send } = await load("/api/negotiations/[negotiationId]/messages");
+      const response = await start(post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "human", channel: "widget" })), {});
+      expect(response.status).toBe(201);
+      const { view, token } = (await response.json()) as contract.StartNegotiationResponse;
+      const id = view.negotiation.id;
+      const db = getDb();
+      db.prepare("UPDATE negotiations SET status = 'abandoned' WHERE id = ?").run(id);
+      const fixture = db.prepare(`INSERT INTO messages (id, negotiation_id, role, text, client_message_id, created_at)
+        VALUES (?, ?, 'buyer', 'hello', ?, ?)`);
+      for (let i = 0; i < 19; i++) fixture.run(newId("msg"), id, `fixture_${i}`, nowIso());
+      const sendMessage = (clientMessageId: string) => send(withToken(post("/x", JSON.stringify({ text: "hello", clientMessageId })), token), ctx(id));
+      expect((await sendMessage("at_cap")).status).toBe(200);
+      expect((await sendMessage("over_cap")).status).toBe(429);
+      expect((await sendMessage("at_cap")).status).toBe(200);
+      const { count } = db.prepare("SELECT COUNT(*) AS count FROM messages WHERE negotiation_id = ? AND role = 'buyer'").get(id) as { count: number };
+      expect(count).toBe(20);
+    });
+
+    it("limits both negotiation starts and total requests per IP", async () => {
+      const { POST: start } = await load("/api/negotiations");
+      const { GET } = await load("/api/negotiations/[negotiationId]");
+      const startFor = (ip: string) => {
+        const request = post("/api/negotiations", JSON.stringify({ productId: "prod_demo_base_layer", buyerKind: "human", channel: "widget" }));
+        request.headers.set("x-forwarded-for", ip);
+        return start(request, {});
+      };
+      for (let i = 0; i < 10; i++) expect((await startFor("192.0.2.1")).status).toBe(201);
+      expect((await startFor("192.0.2.2, 192.0.2.1")).status).toBe(429);
+      expect((await startFor("192.0.2.2")).status).toBe(201);
+
+      const getFor = (ip: string) => GET(new Request("http://localhost/x", { headers: { "x-forwarded-for": ip } }), ctx("neg_unknown"));
+      for (let i = 0; i < 119; i++) expect((await getFor("192.0.2.2")).status).toBe(404);
+      expect((await getFor("192.0.2.2")).status).toBe(429);
+      expect((await getFor("192.0.2.3")).status).toBe(404);
     });
   });
   describe("MCP route (issue #7, real with PR #24)", () => {

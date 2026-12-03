@@ -211,6 +211,19 @@ export const MIGRATIONS: readonly string[] = [
   `,
   // Creem product bound to a checkout (older deals use the linked catalog product).
   `ALTER TABLE deals ADD COLUMN creem_product_id TEXT;`,
+  `
+  ALTER TABLE negotiations ADD COLUMN http_token_digest BLOB;
+
+  CREATE TRIGGER http_negotiations_message_cap
+  BEFORE INSERT ON messages
+  WHEN NEW.role = 'buyer' AND EXISTS (
+    SELECT 1 FROM negotiations WHERE id = NEW.negotiation_id AND http_token_digest IS NOT NULL
+  )
+  BEGIN
+    SELECT RAISE(ABORT, 'http negotiation message cap reached')
+    WHERE (SELECT COUNT(*) FROM messages WHERE negotiation_id = NEW.negotiation_id AND role = 'buyer') >= 20;
+  END;
+  `,
 ];
 
 /** Apply the migrations that this database has not seen yet. Safe to call at every start. */

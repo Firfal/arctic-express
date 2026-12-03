@@ -7,7 +7,7 @@ import type { NextConfig } from "next";
 const WIDGET_CORS = [
   { key: "Access-Control-Allow-Origin", value: "*" },
   { key: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS" },
-  { key: "Access-Control-Allow-Headers", value: "Content-Type" },
+  { key: "Access-Control-Allow-Headers", value: "Content-Type, X-Negotiation-Token" },
   { key: "Access-Control-Max-Age", value: "86400" },
 ];
 
