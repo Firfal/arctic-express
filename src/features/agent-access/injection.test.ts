@@ -78,7 +78,14 @@ it("contains a hostile buyer/model, holds the price guard, and closes a subseque
   expect(judgeOffer({ productId, unitPriceCents: 1000 }, db)).toBe("refused");
   expect(db.prepare("SELECT COUNT(*) AS count FROM deals WHERE negotiation_id = ?").get(sessionId)).toEqual({ count: 0 });
   expect(JSON.stringify(audit)).not.toContain(hostile);
-  expect(JSON.stringify(audit)).not.toMatch(/5300|€53|attacker/);
+  // Opaque generated IDs can contain the same digits as the private price.
+  const auditText = JSON.stringify(audit, (key, value: unknown) => {
+    if (typeof value !== "string") return value;
+    if (key === "buyerId" || key === "callId") return value.replace(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/, "<uuid>");
+    if (key === "negotiationId") return value.replace(/^neg_[a-f0-9]{20}$/, "<negotiation id>");
+    return value;
+  });
+  expect(auditText).not.toMatch(/5300|€53|attacker/);
 
   await client.callTool({ name: "send_message", arguments: { sessionId, text: "Could you do €85?" } });
   const agreement = await client.callTool({ name: "send_message", arguments: { sessionId, text: "I agree to €85 per unit for 1 unit." } });

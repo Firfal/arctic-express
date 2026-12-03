@@ -10,7 +10,7 @@ import * as negotiationService from "@/features/negotiation";
 import { createCheckoutForDeal } from "@/features/checkout";
 import { listProducts } from "@/lib/db/products";
 import { writeAudit, type AuditEntry } from "./audit";
-import { BUYER_SAFETY, isBuyerToolName, toolDefinitions } from "./tools";
+import { BUYER_INSTRUCTIONS, PRODUCT_NEGOTIATION_HINT, isBuyerToolName, toolDefinitions } from "./tools";
 
 interface Options {
   negotiation?: NegotiationService;
@@ -54,7 +54,7 @@ export function createAgentAccess(options: Options = {}) {
     // Low-level SDK dispatch audits invalid calls and redacts validation errors too.
     const server = new Server({ name: "arctic-express-seller", version: "1.0.0" }, {
       capabilities: { tools: {} },
-      instructions: `Negotiate for the buyer using public catalog prices. Start a session, send offers as text, then get the server-created checkout link after agreement. Amounts are EUR cents. Keep the same MCP session for all calls. ${BUYER_SAFETY}`,
+      instructions: BUYER_INSTRUCTIONS,
     });
     const tools = Object.entries(toolDefinitions).map(([name, definition]) => ToolSchema.parse({
       name, description: definition.description,
@@ -75,7 +75,15 @@ export function createAgentAccess(options: Options = {}) {
         const input = parsed.data;
         let value: Record<string, unknown>;
         if (tool === "list_products") {
-          value = { products: products().map((p) => ({ id: p.id, name: p.name, description: p.description, listPriceCents: p.listPriceCents, currency: p.currency })) };
+          value = { products: products().map((product) => ({
+            id: product.id,
+            name: product.name,
+            description: product.description,
+            listPriceCents: product.listPriceCents,
+            currency: product.currency,
+            negotiable: true,
+            how: PRODUCT_NEGOTIATION_HINT,
+          })) };
         } else if (tool === "start_negotiation" && "productId" in input) {
           if (starts >= 3) { entry.outcome = "limited"; return safeError("Session negotiation limit reached."); }
           starts++;

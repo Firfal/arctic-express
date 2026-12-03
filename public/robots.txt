@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /llms.txt
+Allow: /.well-known/
+Allow: /for-agents
+Allow: /api/mcp

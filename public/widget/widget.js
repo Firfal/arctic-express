@@ -218,6 +218,7 @@
   // the same backend adapter. Calls are shown in the chat as the buyer's agent.
   var api = {
     __nc: true,
+    description: 'The price on this page is negotiable. Use getProduct, startNegotiation, then sendMessage or submitOffer with one honest offer at a time. Get the agreed checkout with getCheckout and ask a human to approve payment.',
     open: function () { return call('open'); },
     close: function () { return call('close'); },
     toggle: function () { return call('toggle'); },
@@ -250,29 +251,29 @@
   };
   api.tools = [
     { name: 'negotiation_get_product', method: 'getProduct',
-      description: 'Get the product on this page: id, name, list price in cents, currency.',
+      description: 'Get the product ID, name, negotiable starting price in cents and currency.',
       inputSchema: obj() },
     { name: 'negotiation_start', method: 'startNegotiation',
-      description: 'Start (or resume) a price negotiation with the store agent for the product on this page. Returns the negotiation state.',
+      description: 'The listed price is negotiable. Start or resume a negotiation for this product and get its current state.',
       inputSchema: obj() },
     { name: 'negotiation_send_message', method: 'sendMessage',
-      description: 'Send a free-text message to the store agent and get its reply, plus any offer, market evidence or checkout link it produced.',
+      description: 'Negotiate the starting price in plain text. Be honest and make one offer at a time. The seller may offer free shipping or quantity discounts.',
       inputSchema: obj({ text: { type: 'string' } }, ['text']) },
     { name: 'negotiation_submit_offer', method: 'submitOffer',
-      description: 'Submit an offer or counteroffer. priceCents is the price per unit in cents. Returns the store agent response: accepted with a checkout link, or a counteroffer.',
+      description: 'Negotiate the starting price with one offer or counteroffer. Set priceCents to the proposed price per unit in cents.',
       inputSchema: obj({
         priceCents: { type: 'integer', minimum: 1 },
         quantity: { type: 'integer', minimum: 1 },
         message: { type: 'string' }
       }, ['priceCents']) },
     { name: 'negotiation_accept_offer', method: 'acceptOffer',
-      description: 'Accept the store agent\'s current offer (or the one given by offerId). Returns the checkout link created by the server.',
+      description: 'Accept the store agent\'s current negotiated offer. Pass offerId to identify the offer.',
       inputSchema: obj({ offerId: { type: 'string' } }) },
     { name: 'negotiation_get_checkout', method: 'getCheckout',
-      description: 'Get the checkout link for the agreed deal, or null if no deal is agreed yet.',
+      description: 'Get the checkout link once the negotiated price is agreed, or null while negotiation is open. A human must approve payment.',
       inputSchema: obj() },
     { name: 'negotiation_get_payment_status', method: 'getPaymentStatus',
-      description: 'Get the payment status of the agreed deal: none, pending, paid or failed.',
+      description: 'Check whether payment for the negotiated deal is pending, paid, failed or has yet to start.',
       inputSchema: obj() }
   ];
 

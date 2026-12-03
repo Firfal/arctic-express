@@ -21,8 +21,6 @@ ASSURE = DELIVERY + " " + RETURNS
 # (it then opens Shopify checkout with the cart). Empty = a holding message.
 CHECKOUT = {"shopifyDomain": "", "variants": {}}
 
-NEGOTIATION_PRODUCT_ID = "prod_demo_down_parka"
-
 
 # To fill in before going live (highlighted on the legal pages).
 def todo(label):
@@ -300,13 +298,7 @@ def build_suit():
     faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in SUIT_FAQ)
     pieces = "".join(f"<li>{e(x)}</li>" for x in PIECES)
     rows = "".join(f"<tr><td>{n}</td><td>{c}</td><td>{h}</td></tr>" for n, c, h in SIZES)
-    jsonld = json.dumps({
-        "@context": "https://schema.org", "@type": "Product", "sku": NEGOTIATION_PRODUCT_ID, "name": p["name"],
-        "description": p["lede"], "brand": {"@type": "Brand", "name": BRAND}, "image": IMG + "santa-tree.jpg",
-        "offers": {"@type": "Offer", "price": price(kind="decimal"), "priceCurrency": "EUR", "availability": "https://schema.org/InStock"},
-    }, ensure_ascii=False)
-    body = f"""<script type="application/ld+json">{jsonld}</script>
-<section class="product">
+    body = f"""<section class="product">
     {gallery(p)}
     {buy_box(p)}
 </section>

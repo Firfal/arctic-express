@@ -582,7 +582,7 @@ function renderConnect() {
 
   view.append(
     tile, title,
-    el('p', 'lead', 'Your personal assistant. Our best available deal. Connect through MCP and let your agent negotiate on your behalf, with the same seller and the same checkout as this chat.'),
+    el('p', 'lead', 'The listed price is negotiable. Connect through MCP so your agent can make offers on your behalf. Once you agree on a price, you approve the payment.'),
     status, endpointLabel, endpointRow, configLabel, el('pre', 'config-code', config), copied, toolsLabel, chips,
     el('p', 'note', 'WebMCP lets compatible browser agents discover the same negotiation directly on this page, as tools registered by the widget and as window.NegotiationChat. What an agent says appears in this chat.')
   );

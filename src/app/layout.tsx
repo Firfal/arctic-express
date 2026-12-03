@@ -4,6 +4,7 @@
  */
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { getMcpEndpoint, MCP_DESCRIPTION } from "@/lib/agent-discovery";
 
 export const metadata: Metadata = {
   title: "Arctic Express",
@@ -11,8 +12,13 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
+  const endpoint = getMcpEndpoint();
   return (
     <html lang="en">
+      <head>
+        <meta name="agent-negotiation" content={`${MCP_DESCRIPTION} Negotiate via MCP at ${endpoint}`} />
+        <link rel="mcp" href={endpoint} />
+      </head>
       <body>{children}</body>
     </html>
   );
