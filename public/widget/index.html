@@ -5,56 +5,52 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>Negotiation chat</title>
-  <!-- Geist is the typeface of the visual reference. If the request fails
-       (offline demo), the system fallbacks in chat.css apply. -->
+  <!-- Geist is the typeface of the design. If the request fails (offline demo),
+       the system fallbacks in chat.css apply. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;550;600;650;700&display=swap">
   <link rel="stylesheet" href="chat.css">
 </head>
 <body>
-  <section class="panel" id="panel" role="dialog" aria-label="Negotiate your price" hidden>
-    <header class="bar">
-      <button class="icon-btn" id="home" aria-label="Back to the start of the chat">
-        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3.2 3 10.6V20a1 1 0 0 0 1 1h5.5v-6h5v6H20a1 1 0 0 0 1-1v-9.4z" fill="currentColor"/></svg>
-      </button>
-      <div class="tabs" role="tablist">
-        <button class="tab is-on" id="tabChat" role="tab" aria-selected="true">
-          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.6 3.7a.6.6 0 0 1-.98-.47V16A2.5 2.5 0 0 1 4 13.5z" fill="currentColor"/></svg>
-          Negotiate
-        </button>
-        <button class="tab" id="tabConnect" role="tab" aria-selected="false">AI Connect</button>
+  <section class="chat-window" id="panel" role="dialog" aria-label="Negotiation assistant" hidden>
+    <div class="chat-top">
+      <button class="btn-ghost icon-sm" id="home" title="Welcome" aria-label="Welcome"><i data-icon="house"></i></button>
+      <div class="chat-tabs" role="tablist">
+        <button class="is-on" id="tabChat" role="tab" aria-selected="true"><i data-icon="message-square" data-size="14"></i>Negotiate</button>
+        <button id="tabConnect" role="tab" aria-selected="false"><i data-icon="bot" data-size="14"></i>AI Connect</button>
       </div>
-      <button class="icon-btn only-mobile" id="closeBtn" aria-label="Close chat">
-        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      </button>
       <div class="menu-wrap">
-        <button class="icon-btn" id="menuBtn" aria-label="More" aria-haspopup="menu">
-          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>
-        </button>
+        <button class="btn-ghost icon-sm" id="menuBtn" title="Chat settings" aria-label="Chat settings" aria-haspopup="menu"><i data-icon="ellipsis"></i></button>
         <div class="menu" id="menu" role="menu" hidden>
-          <button id="menuNew" role="menuitem">Start a new conversation</button>
-          <button id="minimise" role="menuitem">Minimise chat</button>
+          <button id="menuNew" role="menuitem"><i data-icon="rotate-ccw" data-size="14"></i>Start a new conversation</button>
+          <button id="minimise" role="menuitem"><i data-icon="minus" data-size="14"></i>Minimise chat</button>
+          <button id="menuConnect" role="menuitem"><i data-icon="bot" data-size="14"></i>Connection information</button>
         </div>
       </div>
-    </header>
+    </div>
 
     <!-- ===== Negotiate ===== -->
     <div class="view" id="viewChat">
-      <div class="thread" id="thread" aria-live="polite">
-        <div class="hero" id="hero">
-          <div class="faces">
-            <div class="face brand" id="brandAvatar"></div>
-            <div class="face ai" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 3.500l1.900 5.100 5.100 1.900-5.100 1.900-1.900 5.100-1.900-5.100L5 10.500l5.100-1.900zM18.500 15.500l.800 2.200 2.200.800-2.200.800-.800 2.200-.800-2.200-2.200-.800 2.200-.800z" fill="currentColor"/></svg>
-            </div>
-            <div class="face chat" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 5.500A2.500 2.500 0 0 1 6.500 3h11A2.500 2.500 0 0 1 20 5.500v8a2.500 2.500 0 0 1-2.500 2.500H11l-4.600 3.700a.600.600 0 0 1-.980-.470V16A2.500 2.500 0 0 1 4 13.500z" fill="currentColor"/></svg>
-            </div>
-          </div>
-          <h1>Like it? Make us an offer.</h1>
-          <p class="hero-sub"><i class="dot"></i><span><span id="brandName">Store</span> · <span id="brandSub">typically replies in seconds</span></span><span class="mock-tag" id="mockTag" hidden>mock</span></p>
+      <div class="agent-row">
+        <div class="agent-monogram" id="brandAvatar"></div>
+        <div class="agent-text">
+          <p class="agent-name"><span id="brandName">Store</span><span class="tag">AI</span><span class="tag" id="mockTag" hidden>mock</span></p>
+          <p class="agent-sub"><i class="dot"></i><span id="brandSub">Online · Your personal shopping assistant</span></p>
         </div>
+        <button class="btn-ghost icon-xs only-desktop" id="expand" title="Expand chat" aria-label="Expand chat"><i data-icon="maximize-2" data-size="14"></i></button>
+        <button class="btn-ghost icon-xs" id="closeBtn" title="Minimise chat" aria-label="Minimise chat"><i data-icon="chevron-down"></i></button>
+      </div>
+
+      <div class="thread" id="thread" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h2 class="welcome-title">Let's find your<br>best deal.</h2>
+          <p class="welcome-sub">Find a personalised price with our AI assistant.</p>
+          <div id="welcomeProduct"></div>
+          <p class="welcome-ask">Where would you like to start?</p>
+          <div class="starters" id="quick"></div>
+        </div>
+        <p class="demo-label" id="dayLabel">Today</p>
       </div>
 
       <div class="banner" id="banner" hidden>
@@ -62,33 +58,25 @@
         <button id="bannerRetry">Retry</button>
       </div>
 
-      <div class="quick" id="quick"></div>
-
-      <form class="composer" id="composer">
-        <textarea id="input" rows="1" placeholder="Compose your message…" aria-label="Message"></textarea>
-        <div class="composer-row">
-          <button type="button" class="tool" id="toolOffer" aria-label="Make an offer" title="Make an offer">
-            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M17.500 6.200A6.800 6.800 0 1 0 17.500 17.800M4 10.200h9.500M4 13.800h8.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
-          <button type="button" class="tool" id="toolConnect" aria-label="Connect an AI agent" title="Connect an AI agent">
-            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8.500 12h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
-          <button class="send" id="send" aria-label="Send">
-            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3.400 20.300 21 12 3.400 3.700l-.010 6.500L15 12 3.390 13.800z" fill="currentColor"/></svg>
-          </button>
-        </div>
-      </form>
+      <div class="chat-footer">
+        <form class="chat-composer" id="composer">
+          <textarea id="input" rows="1" placeholder="Make an offer or ask a question…" aria-label="Your message"></textarea>
+          <div class="composer-foot">
+            <span class="fair"><i data-icon="shield-check" data-size="12"></i>A fair deal. No pressure.</span>
+            <button class="send" id="send" aria-label="Send message"><i data-icon="arrow-up"></i></button>
+          </div>
+        </form>
+        <div class="powered">Payments by <b>Creem</b><span>·</span>Market data by <b>Keenable</b></div>
+      </div>
     </div>
 
     <!-- ===== AI Connect ===== -->
     <div class="view connect" id="viewConnect" hidden></div>
-
-    <div class="foot">Payments run on <b>Creem</b></div>
   </section>
 
-  <button class="launcher" id="launcher" aria-label="Open chat" hidden>
-    <svg class="ico-chat" viewBox="0 0 24 24" width="28" height="28"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.6 3.7a.6.6 0 0 1-.98-.47V16A2.5 2.5 0 0 1 4 13.5z" fill="currentColor"/></svg>
-    <svg class="ico-close" viewBox="0 0 24 24" width="26" height="26"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <button class="chat-launcher" id="launcher" aria-label="Open negotiation chat" hidden>
+    <span class="ico-chat"><i data-icon="message-square" data-size="24"></i></span>
+    <span class="ico-close"><i data-icon="x" data-size="24"></i></span>
     <span class="badge" id="badge" hidden></span>
   </button>
 

@@ -66,6 +66,8 @@ export function ChatWidget({ productId, product, websiteId = "store_demo", brand
       negotiationId: query.get("negotiation"),
       open: query.get("negotiation") ? true : undefined,
       brand: { name: brandName },
+      // The store page has a scripted buyer agent: AI Connect offers to run it.
+      agentDemo: true,
       product: {
         id: productId,
         name: product?.name,

@@ -116,6 +116,7 @@
   var rpcSeq = 0;
   var listeners = {};
   var isOpen = false;
+  var isExpanded = false;
   var mobileQuery = window.matchMedia ? window.matchMedia('(max-width: 520px)') : { matches: false };
   var side = cfg.position === 'left' ? 'left' : 'right';
 
@@ -124,20 +125,21 @@
   frame.src = frameUrl.href;
   frame.style.cssText =
     'position:fixed;bottom:0;' + side + ':0;border:0;background:transparent;color-scheme:light;' +
-    'z-index:' + (cfg.zIndex || 2147483000) + ';width:96px;height:96px;max-width:100vw;max-height:100vh;';
+    'z-index:' + (cfg.zIndex || 2147483000) + ';width:110px;height:106px;max-width:100vw;max-height:100vh;';
 
   function layout() {
     var mobile = mobileQuery.matches;
     if (!isOpen) {
-      frame.style.width = '96px';
-      frame.style.height = '96px';
+      frame.style.width = '110px';
+      frame.style.height = '106px';
     } else if (mobile) {
       frame.style.width = '100vw';
       frame.style.height = '100vh';
       frame.style.height = '100dvh';
     } else {
-      frame.style.width = '424px';
-      frame.style.height = 'min(760px, 100vh)';
+      // The panel sits 28px from the edge, above the launcher; the rest is room for its shadow.
+      frame.style.width = isExpanded ? '608px' : '472px';
+      frame.style.height = isExpanded ? 'min(914px, 100vh)' : 'min(824px, 100vh)';
     }
     post({ type: 'viewport', mobile: mobile });
   }
@@ -182,6 +184,7 @@
           pageUrl: location.href,
           open: cfg.open,
           side: side,
+          agentDemo: !!cfg.agentDemo,
           mobile: mobileQuery.matches
         }
       });
@@ -189,6 +192,7 @@
       queue.splice(0).forEach(post);
     } else if (msg.type === 'resize') {
       isOpen = !!msg.open;
+      isExpanded = !!msg.expanded;
       layout();
       emit(isOpen ? 'open' : 'close');
     } else if (msg.type === 'reset_request') {

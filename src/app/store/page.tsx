@@ -16,6 +16,8 @@ import { getDb } from "@/lib/db";
 import { listProducts } from "@/lib/db/products";
 import { BuyerAgentConsole } from "@/features/widget/BuyerAgentConsole";
 import { ChatWidget } from "@/features/widget/ChatWidget";
+import { Icon } from "./icons";
+import { StoreActions } from "./StoreActions";
 import styles from "./store.module.css";
 
 // List prices change with the daily pricing job: always read them fresh.
@@ -24,20 +26,20 @@ export const dynamic = "force-dynamic";
 const eur = (cents: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(cents / 100);
 
 function ProductArt({ seed }: { seed: number }) {
-  const hue = [200, 172, 222, 28][seed % 4];
+  const hue = [285, 60, 300, 40][seed % 4];
   return (
-    <svg viewBox="0 0 400 400" role="img" aria-label="Product illustration" className={styles.artSvg}>
+    <svg viewBox="0 0 400 400" role="img" aria-label="Product illustration" preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient id={`sky${seed}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={`hsl(${hue} 45% 86%)`} />
-          <stop offset="1" stopColor={`hsl(${hue} 35% 95%)`} />
+          <stop offset="0" stopColor={`hsl(${hue} 14% 90%)`} />
+          <stop offset="1" stopColor={`hsl(${hue} 12% 95%)`} />
         </linearGradient>
       </defs>
       <rect width="400" height="400" fill={`url(#sky${seed})`} />
       <circle cx={290 - seed * 40} cy="110" r="34" fill="#fff" opacity=".8" />
-      <path d="M0 300 L90 190 L150 250 L230 140 L320 260 L400 200 L400 400 L0 400Z" fill={`hsl(${hue} 30% 62%)`} />
+      <path d="M0 300 L90 190 L150 250 L230 140 L320 260 L400 200 L400 400 L0 400Z" fill={`hsl(${hue} 10% 70%)`} />
       <path d="M230 140 L262 183 L240 176 L226 196 L206 172Z" fill="#fff" opacity=".9" />
-      <path d="M0 340 L120 270 L210 320 L300 280 L400 330 L400 400 L0 400Z" fill={`hsl(${hue} 38% 34%)`} />
+      <path d="M0 340 L120 270 L210 320 L300 280 L400 330 L400 400 L0 400Z" fill={`hsl(${hue} 8% 32%)`} />
     </svg>
   );
 }
@@ -63,44 +65,78 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
 
   return (
     <div className={styles.page}>
-      <nav className={styles.nav}>
-        <b>{storeName}</b>
-        <span>Base layers</span>
-        <span>Footwear</span>
-        <span>Outerwear</span>
-        <span>Cart (0)</span>
-      </nav>
-
-      <main className={styles.main} data-product-id={product.id}>
-        <div className={styles.art}>
-          {product.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.imageUrl} alt={product.name} />
-          ) : (
-            <ProductArt seed={index} />
-          )}
+      {/* The store's typeface, as in the widget. React hoists this into <head>; the root layout is shared, so it is loaded here. */}
+      {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;550;600;650;700&display=swap" precedence="default" />
+      <div className={styles.announce}>
+        Considered essentials. Made for the everyday. <span>|</span> Complimentary shipping over €100
+        <Icon name="arrow-right" size={12} />
+      </div>
+      <header className={styles.header}>
+        <nav className={styles.nav} aria-label="Store collections">
+          <span className={styles.navOn}>Base layers</span>
+          <span>Footwear</span>
+          <span>Outerwear</span>
+        </nav>
+        <a href="/store" className={styles.wordmark}>
+          {storeName}
+        </a>
+        <div className={styles.tools}>
+          <Icon name="search" />
+          <Icon name="heart" />
+          <Icon name="shopping-bag" />
         </div>
-        <div>
-          <div className={styles.crumbs}>Winter collection</div>
-          <h1>{product.name}</h1>
-          <div className={styles.stars}>★★★★★ 4.8 · In stock · ships from Helsinki in 24 h</div>
-          <div className={styles.price}>{eur(product.listPriceCents)}</div>
-          <div className={styles.vat}>VAT included</div>
-          <p className={styles.desc}>{product.description}</p>
-          <div className={styles.buy}>
-            <button className={styles.cart}>Add to cart</button>
+      </header>
+
+      <main className={styles.layout} data-product-id={product.id}>
+        <div className={styles.crumbs}>
+          <span>Shop</span>
+          <span>/</span>
+          <span>Winter collection</span>
+          <span>/</span>
+          <b>{product.name}</b>
+        </div>
+        <div className={styles.grid}>
+          <div className={styles.photo}>
+            {product.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={product.imageUrl} alt={product.name} />
+            ) : (
+              <ProductArt seed={index} />
+            )}
+            <span className={styles.collection}>THE EVERYDAY COLLECTION</span>
+            <span className={styles.count}>01 / 01</span>
           </div>
-          <ul className={styles.facts}>
-            <li>Free returns within 30 days</li>
-            <li>The price is negotiable: talk to our pricing agent in the chat, or send your own AI agent.</li>
-          </ul>
+          <div className={styles.details}>
+            <p className={styles.eyebrow}>SOFT BY NATURE. TIMELESS BY DESIGN.</p>
+            <h1>{product.name}</h1>
+            <p className={styles.price}>{eur(product.listPriceCents)}</p>
+            <p className={styles.vat}>Including taxes</p>
+            <p className={styles.desc}>{product.description}</p>
+            <StoreActions />
+            <div className={styles.facts}>
+              <span>
+                <Icon name="truck" />
+                Free shipping over €100
+              </span>
+              <span>
+                <Icon name="rotate-ccw" />
+                30-day returns
+              </span>
+              <span>
+                <Icon name="leaf" />
+                Made to last
+              </span>
+            </div>
+            <p className={styles.note}>The price is negotiable: talk to our assistant in the chat, or send your own AI agent.</p>
+          </div>
         </div>
       </main>
 
       {products.length > 1 && (
         <section className={styles.more}>
           <h2>More from {storeName}</h2>
-          <div className={styles.grid}>
+          <div className={styles.cards}>
             {products.map((p, i) =>
               p.id === product.id ? null : (
                 // A full page load on purpose: the widget reads the product once, like on a real store.

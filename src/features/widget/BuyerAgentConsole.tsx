@@ -98,15 +98,21 @@ export function BuyerAgentConsole({ productName, listPriceCents }: { productName
   }
 
   useEffect(() => {
-    if (!new URLSearchParams(window.location.search).get("agent")) return;
+    const auto = !!new URLSearchParams(window.location.search).get("agent");
+    let off = () => {};
     const timer = setInterval(() => {
       if (window.NegotiationChat) {
         clearInterval(timer);
-        void run();
+        // "Preview agent negotiation" in the chat's AI Connect tab.
+        off = window.NegotiationChat.on("agent_demo", () => void run());
+        if (auto) void run();
       }
     }, 200);
-    return () => clearInterval(timer);
-    // Runs once on load when the page is opened with ?agent=1.
+    return () => {
+      clearInterval(timer);
+      off();
+    };
+    // Once on load: wire the AI Connect button, and start at once with ?agent=1.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -6,6 +6,7 @@ The widget is an embeddable script, like Crisp: plain static files, no build ste
 public/widget/widget.js            loader: the one script a store installs
 public/widget/index.html           chat UI, runs inside an iframe (no CSS/JS clash with the store)
 public/widget/chat.js|css          rendering only, no pricing logic
+public/widget/icons.js             inlined Lucide icons
 public/widget/adapters/http.js     the real backend: negotiation routes of src/lib/contract.ts
 public/widget/adapters/mock.js     scripted seller for development (FAKES.md)
 public/widget/mock-checkout.html   stands in for Creem while on the mock
@@ -14,6 +15,10 @@ src/features/widget/ChatWidget.tsx        mounts the widget in a React page
 src/features/widget/BuyerAgentConsole.tsx scripted buyer agent for the demo (FAKES.md)
 src/app/store/page.tsx             the demo store, reads the catalog from SQLite
 ```
+
+## Design
+
+The look comes from the team's Lovable prototype (tokens, sizes, card shapes, copy tone), rewritten as plain CSS in `chat.css` and `src/app/store/store.module.css`. None of the prototype's mock state or its React/Tailwind/shadcn stack is used. Icons are Lucide paths inlined in `public/widget/icons.js` and `src/app/store/icons.tsx`. The prototype's product photo was not in the export, so the store shows `imageUrl` from the catalog, or a drawn placeholder.
 
 ## Run it
 
@@ -51,6 +56,7 @@ or in one tag: `<script src="https://our-host/widget/widget.js" data-product-id=
 | `buyerLabel` | none | Sent as `buyerLabel` when the negotiation starts. |
 | `sessionId` | generated | Kept in the store page's `localStorage`. The negotiation id is saved per session and product, so a reload resumes the conversation. |
 | `webmcp` | `true` | `false` skips WebMCP tool registration. |
+| `agentDemo` | `false` | `true` adds a "Preview agent negotiation" button to AI Connect; it emits an `agent_demo` event for the page to run its own buyer agent (the demo store does). |
 
 ## Agent access from the page (WebMCP)
 
@@ -73,7 +79,7 @@ Also `open()`, `close()`, `toggle()`, `getState()`, `reset()`, `on(eventType, fn
 - **turn** = `{ negotiationId, reply, offer, market, checkout, payment }`: what the seller answered to this one input.
 - The API takes buyer input as text only, so `submitOffer` and `acceptOffer` are sent as a sentence ("I can offer €79.00 per unit for 2.").
 - When the browser has `navigator.modelContext.registerTool`, the loader registers the seven tools. **Not yet tested in a WebMCP-enabled browser.**
-- The **MCP server** (`/api/mcp`, tools `start_negotiation`, `send_message`, `get_negotiation`) is the rest of issue #7 and is not built here.
+- The **MCP server** (`/api/mcp`) belongs to issue #7 (branch `issue-7-mcp`) and is not built here. The AI Connect tab only shows its endpoint and tool names (`list_products`, `start_negotiation`, `send_message`, `get_negotiation`, `get_checkout_link`, `get_order_status`); keep that list in step with the server.
 
 ## How the widget uses the contract
 
