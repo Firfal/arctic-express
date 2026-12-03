@@ -208,3 +208,14 @@ export function loadView(db: Db, negotiationId: string): NegotiationView | null 
     deal: getDeal(db, negotiationId, negotiation.productId),
   };
 }
+
+/**
+ * Read-only listing for the live feed (#36): the most recently started
+ * negotiations with their messages and deal, newest first.
+ */
+export function listRecentViews(db: Db, limit = 30): NegotiationView[] {
+  const rows = db
+    .prepare("SELECT id FROM negotiations ORDER BY created_at DESC, rowid DESC LIMIT ?")
+    .all(Math.max(1, Math.min(limit, 100))) as { id: string }[];
+  return rows.map((row) => loadView(db, row.id)).filter((view): view is NegotiationView => view !== null);
+}

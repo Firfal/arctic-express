@@ -1,0 +1,354 @@
+/**
+ * OWNER: issue #36, the live agent feed.
+ *
+ * Turns what the product already records (negotiations, messages, deals and
+ * the MCP audit trail) into the list and the threads shown on /live. Pure: no
+ * database, no file, no clock. Nothing here knows a cost, a margin or the
+ * floor, and the output carries only public prices (list, agreed, competitor).
+ *
+ * Only recorded facts become events. A guard refusal, an accepted
+ * intermediate offer and the moment of a concession are not stored anywhere
+ * today, so they are not shown.
+ */
+import type { BuyerKind, Cents, ConcessionKind, NegotiationChannel, NegotiationView } from "@/lib/contract";
+
+/** The shape of one MCP audit record. Mirrors `AuditEntry` in agent-access/audit.ts. */
+export interface LiveAuditEntry {
+  at: string;
+  callId: string;
+  phase: "attempt" | "completed";
+  buyerId: string;
+  tool: string;
+  outcome: string;
+  /** Written on a successful start_negotiation. Older audit lines do not have it. */
+  negotiationId?: string;
+}
+
+export type LiveStatus = "open" | "awaiting_payment" | "paid" | "closed";
+
+export type LiveEventKind =
+  | "mcp_connected"
+  | "mcp_call"
+  | "claim_checked"
+  | "deal_agreed"
+  | "checkout_pending"
+  | "checkout_created"
+  | "payment_confirmed";
+
+export interface LiveMessage {
+  type: "message";
+  id: string;
+  at: string;
+  role: "buyer" | "seller" | "system";
+  text: string;
+}
+
+export interface LiveEvent {
+  type: "event";
+  id: string;
+  at: string;
+  kind: LiveEventKind;
+  title: string;
+  detail: string | null;
+  /** Tool name for an MCP call, shown in monospace. */
+  code: string | null;
+  link: { url: string; label: string } | null;
+  /** Identical consecutive MCP calls are shown once with a count. */
+  count: number;
+  /** An MCP call that has started and not answered yet. */
+  running: boolean;
+}
+
+export type LiveItem = LiveMessage | LiveEvent;
+
+export interface LiveNegotiation {
+  id: string;
+  productName: string;
+  listPriceCents: Cents;
+  channel: NegotiationChannel;
+  buyerKind: BuyerKind;
+  buyerLabel: string | null;
+  status: LiveStatus;
+  createdAt: string;
+  lastActivityAt: string;
+  agreedPriceCents: Cents | null;
+  quantity: number | null;
+  items: LiveItem[];
+}
+
+export interface LiveFeedResponse {
+  generatedAt: string;
+  negotiations: LiveNegotiation[];
+}
+
+const STATUS: Record<NegotiationView["negotiation"]["status"], LiveStatus> = {
+  open: "open",
+  agreed: "awaiting_payment",
+  paid: "paid",
+  abandoned: "closed",
+};
+
+const CONCESSION_TEXT: Record<ConcessionKind, string> = {
+  free_shipping: "free shipping",
+  bundle: "a bundle",
+  second_item: "a second item",
+};
+
+const TOOL_TEXT: Record<string, string> = {
+  list_products: "Buyer agent listed the catalogue",
+  start_negotiation: "Buyer agent started the negotiation",
+  send_message: "Buyer agent sent a message",
+  get_negotiation: "Buyer agent read the negotiation",
+  get_checkout_link: "Buyer agent asked for the checkout link",
+  get_order_status: "Buyer agent checked the order status",
+  unknown: "Buyer agent called an unknown tool",
+};
+
+const OUTCOME_TEXT: Record<string, string> = {
+  invalid: "Refused: invalid call",
+  limited: "Refused: rate limit reached",
+  unavailable: "Service unavailable",
+};
+
+/** 8900 -> "€89", 8950 -> "€89.50". Integer arithmetic only. */
+export function formatEuro(cents: Cents): string {
+  const euros = Math.trunc(Math.abs(cents) / 100)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const rest = Math.abs(cents) % 100;
+  return `${cents < 0 ? "-" : ""}€${euros}${rest === 0 ? "" : `.${rest.toString().padStart(2, "0")}`}`;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return "source";
+  }
+}
+
+function event(
+  id: string,
+  at: string,
+  kind: LiveEventKind,
+  title: string,
+  extra: Partial<Pick<LiveEvent, "detail" | "code" | "link" | "running">> = {},
+): LiveEvent {
+  return { type: "event", id, at, kind, title, detail: null, code: null, link: null, count: 1, running: false, ...extra };
+}
+
+// Written by the negotiation engine when a competitor claim was verified.
+const PRICE_CHECK = /^Price check: (.+)\. Source: (https?:\/\/\S+)$/;
+const PENDING_LINK = "Your payment link is being prepared. It will appear here in a moment.";
+
+function threadItems(view: NegotiationView): LiveItem[] {
+  const items: LiveItem[] = [];
+  const { deal } = view;
+  let dealShown = false;
+  const pushDeal = () => {
+    if (!deal || dealShown) return;
+    dealShown = true;
+    const units = deal.quantity === 1 ? "1 unit" : `${deal.quantity} units`;
+    const extras = deal.concessions.map((kind) => CONCESSION_TEXT[kind]);
+    items.push(
+      event(`deal:${deal.id}`, deal.createdAt, "deal_agreed", `Offer accepted at ${formatEuro(deal.agreedPriceCents)} per unit`, {
+        detail: `${units}${extras.length > 0 ? `, with ${extras.join(" and ")}` : ""}. List price ${formatEuro(view.product.listPriceCents)}.`,
+      }),
+    );
+  };
+
+  for (const message of view.messages) {
+    // The deal is stored after the buyer's last message and before the seller's answer to it.
+    if (deal && message.role !== "buyer" && message.createdAt >= deal.createdAt) pushDeal();
+    if (deal && message.role === "buyer" && message.createdAt > deal.createdAt) pushDeal();
+
+    if (message.kind === "checkout_link") {
+      items.push(
+        event(
+          `msg:${message.id}`,
+          message.createdAt,
+          "checkout_created",
+          deal ? `Creem checkout link created at ${formatEuro(deal.agreedPriceCents * deal.quantity)}` : "Creem checkout link created",
+          {
+            detail: "Created by the server at the agreed price, never written by the model.",
+            link: message.checkoutUrl ? { url: message.checkoutUrl, label: hostOf(message.checkoutUrl) } : null,
+          },
+        ),
+      );
+    } else if (message.kind === "payment_confirmed") {
+      items.push(event(`msg:${message.id}`, message.createdAt, "payment_confirmed", "Payment confirmed", { detail: message.text }));
+    } else if (message.role === "system") {
+      const check = PRICE_CHECK.exec(message.text);
+      if (check) {
+        items.push(
+          event(`msg:${message.id}`, message.createdAt, "claim_checked", "Competitor claim checked with Keenable", {
+            detail: `${check[1] ?? ""}.`,
+            link: { url: check[2] ?? "", label: hostOf(check[2] ?? "") },
+          }),
+        );
+      } else if (message.text === PENDING_LINK) {
+        items.push(event(`msg:${message.id}`, message.createdAt, "checkout_pending", "Checkout link is being prepared"));
+      } else {
+        items.push({ type: "message", id: message.id, at: message.createdAt, role: "system", text: message.text });
+      }
+    } else {
+      items.push({ type: "message", id: message.id, at: message.createdAt, role: message.role, text: message.text });
+    }
+  }
+  pushDeal();
+  return items;
+}
+
+interface Call {
+  entry: LiveAuditEntry;
+  done: boolean;
+}
+
+/**
+ * Which MCP calls belong to which negotiation. The audit trail records the
+ * buyer connection and the tool, not the negotiation, and names the negotiation only on a successful
+ * `start_negotiation`. Audit lines written before that field existed are
+ * matched by time, all starts taken in the order they happened. Each other
+ * call of the same connection goes to the negotiation it started last.
+ */
+function auditByNegotiation(views: NegotiationView[], audit: LiveAuditEntry[]): Map<string, LiveEvent[]> {
+  const result = new Map<string, LiveEvent[]>();
+  if (audit.length === 0) return result;
+
+  const calls = new Map<string, Call>();
+  for (const entry of audit) {
+    if (entry.phase === "completed") calls.set(entry.callId, { entry, done: true });
+    else if (!calls.has(entry.callId)) calls.set(entry.callId, { entry, done: false });
+  }
+
+  const byBuyer = new Map<string, Call[]>();
+  for (const call of calls.values()) {
+    const list = byBuyer.get(call.entry.buyerId) ?? [];
+    list.push(call);
+    byBuyer.set(call.entry.buyerId, list);
+  }
+
+  const mcp = views
+    .filter((view) => view.negotiation.channel === "mcp")
+    .map((view) => ({ id: view.negotiation.id, createdAt: Date.parse(view.negotiation.createdAt) }))
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const mcpIds = new Set(mcp.map((n) => n.id));
+
+  const buyers = [...byBuyer.entries()].map(([buyerId, list]) => ({
+    buyerId,
+    list: list.sort((a, b) => a.entry.at.localeCompare(b.entry.at)),
+  }));
+
+  // Every successful start, from every connection, in the order they happened.
+  const allStarts = [...calls.values()]
+    .filter((call) => call.entry.tool === "start_negotiation" && call.done && call.entry.outcome === "ok")
+    .sort((a, b) => a.entry.at.localeCompare(b.entry.at));
+  const owned = new Map<string, string>(); // callId -> negotiation id
+  const claimed = new Set<string>();
+  // The audit line names its negotiation: nothing to guess.
+  for (const call of allStarts) {
+    const id = call.entry.negotiationId;
+    if (id && mcpIds.has(id) && !claimed.has(id)) {
+      claimed.add(id);
+      owned.set(call.entry.callId, id);
+    }
+  }
+  // Older lines: the earliest negotiation not yet claimed, created right after the call.
+  for (const call of allStarts) {
+    if (owned.has(call.entry.callId) || call.entry.negotiationId) continue;
+    const at = Date.parse(call.entry.at);
+    const match = mcp.find((n) => !claimed.has(n.id) && n.createdAt >= at - 50 && n.createdAt <= at + 5000);
+    if (!match) continue;
+    claimed.add(match.id);
+    owned.set(call.entry.callId, match.id);
+  }
+
+  for (const { buyerId, list } of buyers) {
+    // The negotiations this connection started, in order.
+    const starts: { at: string; negotiationId: string }[] = [];
+    for (const call of list) {
+      const negotiationId = owned.get(call.entry.callId);
+      if (negotiationId) starts.push({ at: call.entry.at, negotiationId });
+    }
+    const firstStart = starts[0];
+    if (!firstStart) continue;
+
+    let first = true;
+    for (const call of list) {
+      let owner = firstStart;
+      for (const start of starts) if (start.at <= call.entry.at) owner = start;
+      const events = result.get(owner.negotiationId) ?? [];
+      if (first) {
+        first = false;
+        events.push(
+          event(`mcp:${buyerId}`, call.entry.at, "mcp_connected", "MCP session opened by a buyer agent", {
+            detail: "First tool call on this connection.",
+          }),
+        );
+      }
+      const failed = call.done && call.entry.outcome !== "ok";
+      events.push(
+        event(`call:${call.entry.callId}`, call.entry.at, "mcp_call", TOOL_TEXT[call.entry.tool] ?? "Buyer agent called an unknown tool", {
+          code: call.entry.tool,
+          detail: failed ? (OUTCOME_TEXT[call.entry.outcome] ?? "Refused") : null,
+          running: !call.done,
+        }),
+      );
+      result.set(owner.negotiationId, events);
+    }
+  }
+  return result;
+}
+
+/** Events first at equal times: a tool call is recorded before the message it carries. */
+function merge(thread: LiveItem[], calls: LiveEvent[]): LiveItem[] {
+  const all = [
+    ...calls.map((item, index) => ({ item, rank: 0, index })),
+    ...thread.map((item, index) => ({ item, rank: 1, index })),
+  ];
+  all.sort((a, b) => a.item.at.localeCompare(b.item.at) || a.rank - b.rank || a.index - b.index);
+  const merged: LiveItem[] = [];
+  for (const { item } of all) {
+    const last = merged.at(-1);
+    if (
+      item.type === "event" &&
+      item.kind === "mcp_call" &&
+      last?.type === "event" &&
+      last.kind === "mcp_call" &&
+      last.code === item.code &&
+      last.detail === item.detail &&
+      !last.running &&
+      !item.running
+    ) {
+      merged[merged.length - 1] = { ...last, count: last.count + 1 };
+    } else {
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+/** `views` newest first, `audit` oldest first. */
+export function buildLiveFeed(views: NegotiationView[], audit: LiveAuditEntry[], generatedAt: string): LiveFeedResponse {
+  const calls = auditByNegotiation(views, audit);
+  const negotiations = views.map((view): LiveNegotiation => {
+    const { negotiation, product, deal } = view;
+    const items = merge(threadItems(view), calls.get(negotiation.id) ?? []);
+    const lastItemAt = items.reduce((latest, item) => (item.at > latest ? item.at : latest), negotiation.updatedAt);
+    return {
+      id: negotiation.id,
+      productName: product.name,
+      listPriceCents: product.listPriceCents,
+      channel: negotiation.channel,
+      buyerKind: negotiation.buyerKind,
+      buyerLabel: negotiation.buyerLabel,
+      status: STATUS[negotiation.status] ?? "closed",
+      createdAt: negotiation.createdAt,
+      lastActivityAt: lastItemAt,
+      agreedPriceCents: deal ? deal.agreedPriceCents : null,
+      quantity: deal ? deal.quantity : null,
+      items,
+    };
+  });
+  return { generatedAt, negotiations };
+}

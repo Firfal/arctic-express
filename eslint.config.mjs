@@ -13,6 +13,9 @@ const buyerFacing = [
   "src/app/api/mcp/**",
   "src/app/api/creem/**",
   "src/app/store/**",
+  "src/features/live/**",
+  "src/app/live/**",
+  "src/app/api/live/**",
 ];
 
 const eslintConfig = defineConfig([
@@ -33,6 +36,7 @@ const eslintConfig = defineConfig([
                 "**/lib/db/seed", // DEMO_PRODUCTS holds every demo cost
                 "**/features/admin", // returns floorCents
                 "**/features/admin/**",
+                "**/app/api/admin/**", // admin routes return costs and margins
               ],
               message:
                 "Buyer-facing code never reads costs or the floor. Use judgeOffer from @/lib/pricing/guard (accepted/refused only).",

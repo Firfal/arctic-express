@@ -1,0 +1,165 @@
+/* OWNER: issue #4 follow-up. The store window, Linear-style dark. */
+
+.modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 11;
+  width: min(880px, calc(100vw - 48px));
+  height: min(540px, calc(100vh - 48px));
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  background: #141516;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  color: #d0d6e0;
+  font-size: 13px;
+}
+.modal *,
+.modal *::before,
+.modal *::after {
+  box-sizing: border-box;
+}
+
+/* Left */
+.nav {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 12px 16px;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.navTitle {
+  font-size: 17px;
+  font-weight: 590;
+  color: #f7f8f8;
+  letter-spacing: -0.01em;
+  padding: 0 8px 14px;
+}
+.navGroup { font-size: 12px; color: #62666d; padding: 12px 8px 6px; }
+.navItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #d0d6e0;
+  font: inherit;
+  font-weight: 510;
+  text-align: left;
+  cursor: pointer;
+}
+.navItem svg { color: #8a8f98; }
+.navItem:hover { background: rgba(255, 255, 255, 0.03); }
+.navOn,
+.navOn:hover { background: rgba(255, 255, 255, 0.06); color: #f7f8f8; }
+.navOn svg { color: #f7f8f8; }
+.navFoot { margin-top: auto; padding: 0 8px; font-size: 12px; color: #62666d; }
+
+/* Right */
+.body {
+  position: relative;
+  padding: 36px 40px;
+  overflow-y: auto;
+}
+.close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #8a8f98;
+  font-size: 14px;
+  cursor: pointer;
+}
+.close:hover { background: rgba(255, 255, 255, 0.05); color: #f7f8f8; }
+.h2 { margin: 0 0 22px; font-size: 22px; font-weight: 590; color: #f7f8f8; letter-spacing: -0.02em; }
+.sec { font-size: 13px; font-weight: 590; color: #f7f8f8; margin: 0 0 10px; }
+.card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  margin-bottom: 22px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.row:last-child { border-bottom: 0; }
+.rowText { min-width: 0; }
+.rowTitle { color: #f7f8f8; font-weight: 510; }
+.rowSub { color: #8a8f98; margin-top: 3px; line-height: 1.5; }
+.rowSide { flex-shrink: 0; }
+.val { color: #8a8f98; }
+
+.ident { display: flex; align-items: center; gap: 14px; }
+.av {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: #232427;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #f7f8f8;
+  font-weight: 590;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #232427;
+  color: #f7f8f8;
+  font: inherit;
+  font-weight: 510;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover { background: #2a2c30; }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 510;
+  white-space: nowrap;
+}
+.pillDot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.on { color: #4cb782; background: rgba(76, 183, 130, 0.12); }
+.test { color: #828fff; background: rgba(113, 112, 255, 0.12); }
+.wait { color: #f2c94c; background: rgba(242, 201, 76, 0.1); }
+.off { color: #8a8f98; background: rgba(255, 255, 255, 0.05); }
+
+.code {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #08090a;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  font-family: var(--font-mono), monospace;
+  font-size: 11.5px;
+  color: #d0d6e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
