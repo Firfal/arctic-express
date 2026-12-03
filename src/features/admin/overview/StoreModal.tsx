@@ -124,7 +124,7 @@ export function StoreModal({
             ))}
           </div>
         ))}
-        <div className={m.navFoot}>Arctic Express · Growth plan</div>
+        <div className={m.navFoot}>Negotiate · Growth plan</div>
       </nav>
 
       <div className={m.body}>
