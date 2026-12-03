@@ -4,10 +4,11 @@ Everything faked for the hackathon demo, so we can answer "is this live?" honest
 
 ## Faked in the code
 
-No code yet, so nothing faked yet. Add a row every time you fake something.
+Add a row every time you fake something.
 
 | What's faked | How | How we'd make it real |
 |---|---|---|
+| Merchant overview `/admin/overview` (all numbers, charts, negotiations, Keenable sources, agent activity) | Static demo data in `src/features/admin/overview/data.ts`; the "Run now" button there does nothing yet | Read the latest report from `@/features/daily-pricing`, negotiations and deals from the database, and call `POST /api/pricing/run` from the button |
 
 ## Probably faked (to confirm when built)
 
