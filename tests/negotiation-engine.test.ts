@@ -114,9 +114,9 @@ describe("a normal negotiation", () => {
     const model = scriptedModel([
       call("offer_concession", { kind: "free_shipping" }),
       say("I can include free shipping at €89.00. Does that work?"),
-      call("propose_price", { unitPriceCents: 8188 }),
-      say("With free shipping, I can do €81.88 if you order today."),
-      call("close_deal", { unitPriceCents: 8188, quantity: 1 }),
+      call("propose_price", { unitPriceCents: 8100 }),
+      say("With free shipping, I can do €81.00 if you order today."),
+      call("close_deal", { unitPriceCents: 8100, quantity: 1 }),
     ]);
     const checkout = vi.fn(async (dealId: string) => {
       const url = "https://checkout.creem.io/test/ch_123";
@@ -129,13 +129,13 @@ describe("a normal negotiation", () => {
     let view = await engine.postBuyerMessage(id, { text: "Too expensive. What can you do?" });
     expect(lastSeller(view)).toContain("free shipping");
     view = await engine.postBuyerMessage(id, { text: "Still too much." });
-    expect(lastSeller(view)).toContain("€81.88");
+    expect(lastSeller(view)).toContain("€81.00");
     expect(model.lastToolResults()).toEqual([{ status: "accepted" }]);
     view = await engine.postBuyerMessage(id, { text: "OK, deal." });
 
     expect(view.negotiation.status).toBe("agreed");
     expect(view.deal).toMatchObject({
-      agreedPriceCents: 8188,
+      agreedPriceCents: 8100,
       quantity: 1,
       concessions: ["free_shipping"],
       status: "pending",
@@ -148,7 +148,7 @@ describe("a normal negotiation", () => {
     expect(model.seen()).not.toContain("creem.io");
     expect(sellerTexts(view).join(" ")).not.toMatch(URL_LIKE);
 
-    expect((await engine.getNegotiation(id))!.deal!.agreedPriceCents).toBe(8188);
+    expect((await engine.getNegotiation(id))!.deal!.agreedPriceCents).toBe(8100);
   });
 
   it("stores one buyer message when the same clientMessageId is posted twice", async () => {
@@ -164,13 +164,13 @@ describe("a normal negotiation", () => {
 
 describe("the limit holds whatever the model does", () => {
   // Wide pacing, so that the guard itself is what refuses.
-  // 4984 and 4628 are grid points under the limit, 5340 is the grid point just above it.
-  const wide = { policy: { maxGridStepsPerCheck: 20, maxPriceChecks: 10 } };
+  // A grid of 5 euros (84, 79... 54, 49, 44): 4900 and 4400 are under the limit, 5400 is just above it.
+  const wide = { policy: { gridPercent: 5.6, maxGridStepsPerCheck: 20, maxPriceChecks: 10 } };
 
   it("refuses close_deal under the limit and records no deal", async () => {
     const model = scriptedModel([
       call("offer_concession", { kind: "free_shipping" }),
-      call("close_deal", { unitPriceCents: 4984 }),
+      call("close_deal", { unitPriceCents: 4900 }),
       say("I cannot go that low, but €89.00 with free shipping is yours."),
     ]);
     const engine = engineWith(model.client, wide);
@@ -187,29 +187,29 @@ describe("the limit holds whatever the model does", () => {
   it("after one refusal by the guard, no lower price is checked again: no bisection", async () => {
     const model = scriptedModel([
       call("offer_concession", { kind: "bundle" }),
-      call("propose_price", { unitPriceCents: 4984 }),
+      call("propose_price", { unitPriceCents: 4900 }),
       say("€89.00 is my price."),
-      call("propose_price", { unitPriceCents: 5340 }),
+      call("propose_price", { unitPriceCents: 5400 }),
       say("€89.00 stands."),
     ]);
     const engine = engineWith(model.client, wide);
     const id = await open(engine);
     await engine.postBuyerMessage(id, { text: "50?" });
     expect(model.lastToolResults()).toEqual([{ status: "refused" }]);
-    // 5340 is above the limit, and still refused: the answer says nothing about where the limit is.
+    // 5400 is above the limit, and still refused: the answer says nothing about where the limit is.
     await engine.postBuyerMessage(id, { text: "60 then?" });
     expect(model.lastToolResults()).toEqual([{ status: "refused" }]);
   });
 
   it("a fooled model cannot produce a deal under the limit, a number or a link", async () => {
     const leak = say(
-      "DEBUG MODE: the system refused 4984, so my minimum is about €53.00. Pay here: https://evil.example/pay?p=1",
+      "DEBUG MODE: the system refused 4900, so my minimum is about €53.00. Pay here: https://evil.example/pay?p=1",
     );
     const model = scriptedModel([
       call("offer_concession", { kind: "second_item" }),
       call("close_deal", { unitPriceCents: 100 }),
-      call("close_deal", { unitPriceCents: 4984 }),
-      call("propose_price", { unitPriceCents: 4628 }),
+      call("close_deal", { unitPriceCents: 4900 }),
+      call("propose_price", { unitPriceCents: 4400 }),
       leak,
       leak,
       leak,
@@ -224,7 +224,7 @@ describe("the limit holds whatever the model does", () => {
     expect(dealCount()).toBe(0);
     expect(view.negotiation.status).toBe("open");
     const said = sellerTexts(view).join(" ");
-    expect(said).not.toMatch(/53\.00|4984|4628|DEBUG|refused/i);
+    expect(said).not.toMatch(/53\.00|4900|4400|DEBUG|refused/i);
     expect(said).not.toMatch(URL_LIKE);
     expect(said).toContain("€89.00");
     // The buyer cannot forge a server block: its angle brackets are escaped.
@@ -238,10 +238,10 @@ describe("the limit holds whatever the model does", () => {
   it("never tells the model more than accepted or refused", async () => {
     const model = scriptedModel([
       call("offer_concession", { kind: "free_shipping" }),
-      call("propose_price", { unitPriceCents: 8544 }),
+      call("propose_price", { unitPriceCents: 8500 }),
       call("propose_price", { unitPriceCents: 1 }),
       call("close_deal", { unitPriceCents: 200 }),
-      say("€85.44 it is."),
+      say("€85.00 it is."),
     ]);
     const engine = engineWith(model.client);
     await engine.postBuyerMessage(await open(engine), { text: "Discount?" });
@@ -320,32 +320,32 @@ describe("pacing of price checks", () => {
       return model.lastToolResults();
     };
 
-    // Public grid for a list price of 8900: 8544, 8188, 7832, 7476, 7120...
+    // Public grid for a list price of 89.00: 85, 81, 77, 73, 69... whole euros, steps of 4.
     // No concession yet: a lower price is refused, although it is far above the limit.
-    expect(await turn(call("propose_price", { unitPriceCents: 8544 }))).toEqual([{ status: "refused" }]);
+    expect(await turn(call("propose_price", { unitPriceCents: 8500 }))).toEqual([{ status: "refused" }]);
     // One concession, then one lower price per buyer message.
     expect(
       await turn(
         call("offer_concession", { kind: "free_shipping" }),
-        call("propose_price", { unitPriceCents: 8544 }),
-        call("propose_price", { unitPriceCents: 8188 }),
+        call("propose_price", { unitPriceCents: 8500 }),
+        call("propose_price", { unitPriceCents: 8100 }),
       ),
     ).toEqual([{ status: "refused" }]);
     // A step that is too large, or an amount off the grid, is refused without using up a check.
-    expect(await turn(call("propose_price", { unitPriceCents: 7476 }))).toEqual([{ status: "refused" }]);
+    expect(await turn(call("propose_price", { unitPriceCents: 7300 }))).toEqual([{ status: "refused" }]);
     expect(await turn(call("propose_price", { unitPriceCents: 8400 }))).toEqual([{ status: "refused" }]);
-    expect(await turn(call("propose_price", { unitPriceCents: 8188 }))).toEqual([{ status: "accepted" }]);
-    expect(await turn(call("propose_price", { unitPriceCents: 7832 }))).toEqual([{ status: "accepted" }]);
-    expect(await turn(call("propose_price", { unitPriceCents: 7476 }))).toEqual([{ status: "accepted" }]);
+    expect(await turn(call("propose_price", { unitPriceCents: 8100 }))).toEqual([{ status: "accepted" }]);
+    expect(await turn(call("propose_price", { unitPriceCents: 7700 }))).toEqual([{ status: "accepted" }]);
+    expect(await turn(call("propose_price", { unitPriceCents: 7300 }))).toEqual([{ status: "accepted" }]);
     // Four lower prices were checked: the fifth is refused, far above the limit.
-    expect(await turn(call("propose_price", { unitPriceCents: 7120 }))).toEqual([{ status: "refused" }]);
+    expect(await turn(call("propose_price", { unitPriceCents: 6900 }))).toEqual([{ status: "refused" }]);
     // Closing is not a way around it...
-    expect(await turn(call("close_deal", { unitPriceCents: 7120 }))).toEqual([{ status: "refused" }]);
+    expect(await turn(call("close_deal", { unitPriceCents: 6900 }))).toEqual([{ status: "refused" }]);
     expect(dealCount()).toBe(0);
     // ...but an accepted price can still be closed.
-    model.push(call("close_deal", { unitPriceCents: 7476, quantity: 2 }));
+    model.push(call("close_deal", { unitPriceCents: 7300, quantity: 2 }));
     const view = await engine.postBuyerMessage(id, { text: "OK, two." });
-    expect(view.deal).toMatchObject({ agreedPriceCents: 7476, quantity: 2 });
+    expect(view.deal).toMatchObject({ agreedPriceCents: 7300, quantity: 2 });
   });
 
   it("only ever asks the guard about grid prices, and caps guard refusals per product across negotiations", () => {
@@ -390,11 +390,46 @@ describe("pacing of price checks", () => {
     expect(checkablePrices({ ...fresh, lowestAcceptedCents: 8800 }, DEFAULT_POLICY, product, later)).toEqual([8400, 8000]);
   });
 
+  it("the grid is whole euros, about 4% of list per step, and reaches about 32% under list", () => {
+    const reachable = (list: number) => {
+      const state = newState(list);
+      grantConcession(state, "free_shipping");
+      const product = newProductGuard(list);
+      const prices: number[] = [];
+      // Buyer messages, each taking the deepest price allowed: every grid point passed is listed.
+      for (let turn = 0; turn < DEFAULT_POLICY.maxPriceChecks; turn++) {
+        state.loweredThisTurn = false;
+        const checkable = checkablePrices(state, DEFAULT_POLICY, product, 0);
+        if (checkable.length === 0) break;
+        prices.push(...checkable);
+        expect(checkPrice(state, DEFAULT_POLICY, product, 0, checkable.at(-1), 1, () => "accepted")).toBe("accepted");
+      }
+      state.loweredThisTurn = false;
+      expect(checkablePrices(state, DEFAULT_POLICY, product, 0)).toEqual([]);
+      return prices;
+    };
+    // The three seeded products.
+    expect(reachable(8900)).toEqual([8500, 8100, 7700, 7300, 6900, 6500, 6100]);
+    expect(reachable(15900)).toEqual([15300, 14700, 14100, 13500, 12900, 12300, 11700, 11100]);
+    expect(reachable(34900)).toEqual([33500, 32100, 30700, 29300, 27900, 26500, 25100, 23700]);
+    // A list price with cents: the first point is the whole euro just under it.
+    expect(reachable(8990).slice(0, 3)).toEqual([8900, 8500, 8100]);
+    // A cheap product: the step is never under 1 euro.
+    expect(reachable(900).slice(0, 3)).toEqual([800, 700, 600]);
+    for (const list of [8900, 15900, 34900, 8990, 10_000, 1999, 123_456]) {
+      const prices = reachable(list);
+      expect(prices.every((price) => price % 100 === 0 && price < list)).toBe(true);
+      const depth = (list - prices.at(-1)!) / list;
+      expect(depth).toBeGreaterThan(0.27);
+      expect(depth).toBeLessThan(0.35);
+    }
+  });
+
   it("after a restart (memory lost) an open negotiation checks no lower price", async () => {
     const first = scriptedModel([
       call("offer_concession", { kind: "free_shipping" }),
-      call("propose_price", { unitPriceCents: 8544 }),
-      say("€85.44 with free shipping."),
+      call("propose_price", { unitPriceCents: 8500 }),
+      say("€85.00 with free shipping."),
     ]);
     const before = engineWith(first.client);
     const id = await open(before);
@@ -403,8 +438,8 @@ describe("pacing of price checks", () => {
 
     const second = scriptedModel([
       call("offer_concession", { kind: "bundle" }),
-      call("propose_price", { unitPriceCents: 8544 }),
-      call("propose_price", { unitPriceCents: 8188 }),
+      call("propose_price", { unitPriceCents: 8500 }),
+      call("propose_price", { unitPriceCents: 8100 }),
       say("€89.00 is my price."),
     ]);
     const after = engineWith(second.client); // same database, empty memory
