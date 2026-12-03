@@ -1,4 +1,4 @@
-# Chat widget and agent access (issues #6, #9, part of #7)
+# Chat widget and agent access (issue #6)
 
 The widget is an embeddable script, like Crisp: plain static files, no build step, no dependencies. Next.js serves them from `public/widget/` as they are, and any other site can load them from our host.
 
@@ -11,10 +11,9 @@ public/widget/adapters/http.js     the real backend: negotiation routes of src/l
 public/widget/adapters/mock.js     scripted seller for development (FAKES.md)
 public/widget/mock-checkout.html   stands in for Creem while on the mock
 public/widget/demo/                a third-party store page with no backend (mock only)
-src/features/widget/ChatWidget.tsx        mounts the widget in a React page
-src/features/widget/BuyerAgentConsole.tsx scripted buyer agent for the demo (FAKES.md)
-src/app/store/page.tsx             minimal demo page for the widget (one product from SQLite); not a store
 ```
+
+The widget is on `main`. The demo stores under `/store` (issue #9, `demo-store/` and `src/app/store/`) install it with the same two script tags as any other site. An earlier `/store` test page of this issue, with a scripted in-page buyer agent, was dropped when `/store` became the demo store; it is in the history of the `issue-6-chat-widget` branch.
 
 ## Design
 
@@ -26,11 +25,9 @@ The look comes from the team's Lovable prototype (tokens, sizes, card shapes, co
 npm run db:seed && npm run dev
 ```
 
-- http://localhost:3000/store : the demo store. Add `?product=prod_…` for another product.
-- `&agent=1` starts the scripted buyer agent, `&reset=1` forgets the conversation.
-- `&adapter=http` or `&adapter=mock` forces the backend. The default on `/store` is `auto`: the real API, and the mock only while `POST /api/negotiations` still answers `501 not_implemented`. The chat header shows a **mock** tag whenever the mock is answering.
-- `&negotiation=neg_…` opens the chat on a negotiation started elsewhere and follows it live. This is the split screen of `DEMO.md` step 1: a buyer agent negotiates over MCP, the store page shows it.
-- http://localhost:3000/widget/demo/index.html : the widget on a plain HTML page, product read from JSON-LD, no backend.
+- http://localhost:3000/store : the demo stores, with the widget on the real API (needs the seller model key, see the README).
+- http://localhost:3000/widget/demo/index.html : the widget on a plain HTML page with no backend: scripted seller, mock checkout, a scripted buyer agent. The chat header shows a **mock** tag whenever the mock is answering.
+- Add `?negotiation=neg_…` to any page that carries the widget to open the chat on a negotiation started elsewhere and follow it live. This is the split screen of the demo: a buyer agent negotiates over MCP (`npm run buyer`), the store page shows it.
 
 ## Install on a store
 
@@ -57,7 +54,7 @@ or in one tag: `<script src="https://our-host/widget/widget.js" data-product-id=
 | `sessionId` | generated | Kept in the store page's `localStorage`. The negotiation id is saved per session and product, so a reload resumes the conversation. |
 | `starters` | three defaults | Up to four strings shown as quick-start questions on the welcome screen. |
 | `webmcp` | `true` | `false` skips WebMCP tool registration. |
-| `agentDemo` | `false` | `true` adds a "Preview agent negotiation" button to AI Connect; it emits an `agent_demo` event for the page to run its own buyer agent (the demo store does). |
+| `agentDemo` | `false` | `true` adds a "Preview agent negotiation" button to AI Connect; it emits an `agent_demo` event for the page to run its own buyer agent. |
 
 ## Agent access from the page (WebMCP)
 
@@ -107,18 +104,18 @@ Nothing in the widget knows or computes a floor.
 
 ## Integration status: what is real, what was simulated
 
-This branch contains `main` only. The checks below ran on a local, throwaway merge of this branch with the open pull requests #17 and #27 (market brief), #19 and #28 (Creem checkout) and #24 (MCP server). That merge was never pushed.
+The market brief (#2), the Creem checkout (#8) and the MCP server (#7) are now on `main`. The checks below ran earlier, on a local merge of the widget with those pull requests before they landed. On `main` as it is now, two things were checked again: one real seller turn through the widget on `/store`, and the whole flow on the mock page.
 
 | Integration | Real in the test | Simulated in the test | Still needed |
 |---|---|---|---|
 | Seller engine (#5, on `main`) | Routes, engine, price guard, store: concession, lower price, counteroffer, deal; offer cards and the accepted deal render | The language model: a scripted stand-in speaking the OpenAI-compatible wire format | `ANTHROPIC_API_KEY`, or `NEGOTIATION_MODEL_PROVIDER=openai-compatible` with its key, in `.env` |
-| Keenable brief (#2) | Keenable search with a real key, brief stored by a pricing run, market card with live prices and source links | Nothing | PR #17 merged. On `main`, `GET /api/market-briefs/[productId]` answers 501 and the chat has no market card |
-| Creem payment (#8) | Webhook handler and signature check: a `checkout.completed` event turns the card to "Payment successful." within one poll | The event was signed locally with a test secret by #8's own script; the checkout id and URL were written into the test database by hand | PR #19 merged, `CREEM_API_KEY` and `CREEM_WEBHOOK_SECRET`. Creating a real checkout link was **not** tested |
-| MCP server (#7) | `npm run buyer` over `/api/mcp`; `/store?negotiation=neg_…` shows that conversation live as agent-to-agent | The model, as above | PR #24 merged. On `main`, `/api/mcp` answers 501. AI Connect lists that server's six tool names: keep them in step |
+| Keenable brief (#2) | Keenable search with a real key, brief stored by a pricing run, market card with live prices and source links | Nothing | A brief for the product: it exists after onboarding or a pricing run |
+| Creem payment (#8) | Webhook handler and signature check: a `checkout.completed` event turns the card to "Payment successful." within one poll | The event was signed locally with a test secret by #8's own script; the checkout id and URL were written into the test database by hand | Creem test keys and the products linked to Creem (see the README). Creating a real checkout link was **not** tested from this issue |
+| MCP server (#7) | `npm run buyer` over `/api/mcp`; a store page opened with `?negotiation=neg_…` shows that conversation live as agent-to-agent | The model, as above | AI Connect lists that server's six tool names: keep them in step |
 | WebMCP | The seven tools: registration and each `execute`, recorded as `buyerKind: "agent"`, `channel: "webmcp"` | `navigator.modelContext` itself: an object with `registerTool` installed before page load | A browser that ships WebMCP |
 | Script-tag install | A plain HTML page on another origin (product in JSON-LD, custom brand and starters) loads `widget.js` from our host and negotiates, no CORS setup; a reload resumes | The model, as above | Nothing |
 
-On the mock adapter (`&adapter=mock`) everything is simulated in the browser, as logged in `FAKES.md`.
+On the mock adapter (`adapter: "mock"`) everything is simulated in the browser, as logged in `FAKES.md`.
 
 ## Proposed additions to the contract (to discuss on #5 and #11)
 

@@ -116,6 +116,11 @@
   var rpcSeq = 0;
   var listeners = {};
   var isOpen = false;
+  // ?negotiation=neg_… on any page that carries the widget opens the chat on that
+  // negotiation and follows it live (a buyer agent negotiating over MCP, for example).
+  // The id is what gives access to a conversation, as on the API itself.
+  var watched = null;
+  try { watched = new URLSearchParams(location.search).get('negotiation') || null; } catch { /* no URL API */ }
   var isExpanded = false;
   var mobileQuery = window.matchMedia ? window.matchMedia('(max-width: 520px)') : { matches: false };
   var side = cfg.position === 'left' ? 'left' : 'right';
@@ -177,12 +182,12 @@
           sessionId: sessionId,
           apiUrl: cfg.apiUrl || frameOrigin + '/api',
           adapter: cfg.adapter || 'http',
-          negotiationId: cfg.negotiationId || null,
+          negotiationId: cfg.negotiationId || watched,
           buyerLabel: cfg.buyerLabel || null,
           brand: cfg.brand || {},
           product: detectProduct() || null,
           pageUrl: location.href,
-          open: cfg.open,
+          open: cfg.open != null ? cfg.open : (watched ? true : undefined),
           side: side,
           agentDemo: !!cfg.agentDemo,
           starters: cfg.starters || null,

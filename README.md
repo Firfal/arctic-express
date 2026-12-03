@@ -19,6 +19,21 @@ Chat / MCP → seller agent → price guard → SQLite deals and messages
 3. The seller checks claims about cheaper competitors through Keenable. The server posts verified prices and their source links. The seller offers a concession before lowering the unit price.
 4. The server checks the agreed unit price, creates a CREEM test checkout and adds its link to the conversation. A person opens checkout and taps Pay. The verified payment event updates the deal and appears in the conversation.
 
+## The negotiation chat
+
+The chat is an embeddable widget, like Crisp: a merchant adds one script tag to an existing site, with no build step and no dependency.
+
+```html
+<script src="https://your-arctic-express-host/widget/widget.js" data-product-id="prod_…" async></script>
+```
+
+- **For a person:** ask about the price, see competitor prices with their source links, receive an offer, accept it or make a counteroffer, pay through the CREEM link, and see the payment confirmed.
+- **For a buyer's AI agent:** the same negotiation over MCP at `/api/mcp`, or in the browser through `window.NegotiationChat` and seven WebMCP tools. The **AI Connect** tab of the chat shows the endpoint and a configuration to copy. An agent's conversation appears in the chat as agent-to-agent; add `?negotiation=neg_…` to a store page to watch one live.
+- **For the merchant:** name, colour, logo, tagline and starter questions are set in `window.NegotiationChatConfig`. The product is read from the page (config, JSON-LD, `data-product-id` or meta tags).
+- **What it does not do:** decide anything about prices. It runs in its own iframe, shows what the server sends, and sends buyer text back. Offer and pay buttons only send a sentence or open the server's link.
+
+Try it on the demo stores at [/store](http://localhost:3000/store), or with no backend and a scripted seller at [/widget/demo/index.html](http://localhost:3000/widget/demo/index.html). Installation, options, the agent interface and what was tested are in [docs/widget.md](docs/widget.md).
+
 ## Security design
 
 - The floor is production cost plus shipping cost plus minimum margin. Server code enforces it for offers and SQLite enforces it for deals and list prices. Price tools return only accepted or refused. The model receives neither the floor nor its inputs.
