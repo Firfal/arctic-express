@@ -1,0 +1,30 @@
+/* =====================================================================
+   ÉCRANS RECRÉÉS (exemple, à remplacer) : composants de l'app redessinés
+   avec ses jetons, à sa taille réelle (fenêtre 1440 × 900, téléphone
+   390 × 844), texte à 28 px au moins : réduit à 69 % dans la fenêtre, il doit
+   encore se lire au fond de la salle (ou la caméra zoome). Recopier le CSS des composants depuis le code du produit
+   plutôt que l'imiter : même rayon, même filet, même police.
+   ===================================================================== */
+.ex-app, .ex-mob { font-family: var(--police-produit); }
+.ex-app { padding: 0 0 40px; font-size: 28px; color: var(--ink); }
+.ex-barre { display: flex; gap: 28px; align-items: center; height: 84px; padding: 0 56px; background: var(--card); box-shadow: inset 0 -1px 0 var(--stroke); }
+.ex-barre b { font-size: 32px; letter-spacing: -.02em; }
+.ex-barre span { color: var(--muted); }
+.ex-h { margin: 44px 56px 20px; font-size: 36px; letter-spacing: -.02em; display: flex; gap: 18px; align-items: baseline; }
+.ex-h span { font-size: 28px; color: var(--muted); font-weight: 500; }
+.ex-ligne { display: grid; grid-template-columns: 300px 1fr auto; gap: 24px; align-items: center; margin: 0 56px; height: 76px; padding: 0 24px; border-radius: 16px; }
+.ex-ligne + .ex-ligne { box-shadow: inset 0 1px 0 var(--stroke); }
+.ex-ligne.actif { background: var(--soft); box-shadow: none; }
+.ex-ligne span { color: var(--muted); }
+.ex-ligne em { font-style: normal; font-size: 26px; font-weight: 600; color: var(--accent-2); }
+.ex-reponse { margin: 32px 56px 0; padding: 32px 36px; border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke), var(--ombre); }
+.ex-reponse p { margin: 0 0 22px; line-height: 1.4; font-size: 32px; }
+.ex-etiq { font-size: 18px !important; color: var(--muted); font-weight: 600; letter-spacing: .01em; margin-bottom: 14px !important; }
+.ex-actions { display: flex; gap: 14px; }
+.ex-btn { display: inline-flex; align-items: center; height: 52px; padding: 0 26px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 20px; }
+.ex-btn.sec { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--stroke); }
+.ex-mob { padding: 72px 24px 24px; font-size: 18px; }
+.ex-mob h3 { margin: 6px 0 24px; font-size: 30px; line-height: 1.12; letter-spacing: -.02em; }
+.ex-carte { padding: 22px; margin-bottom: 14px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke); }
+.ex-carte p { margin: 6px 0 16px; color: var(--muted); line-height: 1.35; }
+.ex-carte .ex-btn { height: 46px; font-size: 18px; }

@@ -1,0 +1,144 @@
+/* =====================================================================
+   MOTEUR (générique) : scène, révélations, Magic Move, ligne de
+   progression, fil persistant, prompteur, impression, mouvement réduit.
+   Seuls transform, opacity et clip-path sont animés. L'état de repos de
+   chaque élément est son état final : l'impression et le mouvement
+   réduit sont justes sans code en plus.
+   ===================================================================== */
+:root {
+  /* v2 (references/motion.md) : quatre courbes, deux ressorts. Le texte ne rebondit jamais.
+     --ease    entrées (ease-out quint)            --in-out ce qui voyage (Magic Move, caméra)
+     --sortie  ce qui quitte la diapo (M3)
+     --pose    ressort sans rebond (bounce 0, perçu 0,6 s, à jouer sur 900 ms) : texte, tout ce qui se dépose
+     --atterrit ressort léger (bounce 0,2, dépassement 1,4 %, à jouer sur 1100 ms) : UN objet héros par diapo
+     Calculés par intégration du ressort d'Apple (stiffness = (2π/d)², damping = 4π(1 − bounce)/d). */
+  --ease: cubic-bezier(.23, 1, .32, 1);
+  --in-out: cubic-bezier(.77, 0, .175, 1);
+  --sortie: cubic-bezier(.3, 0, .8, .15);
+  --pose: linear(0, .060 4%, .186 8%, .330 12%, .466 17%, .584 21%, .682 25%, .760 29%, .821 33%,
+    .868 37%, .903 42%, .929 46%, .949 50%, .963 54%, .973 58%, .981 62%, .986 67%, .990 71%,
+    .993 75%, .995 79%, .997 83%, .998 87%, .998 92%, .999 96%, 1);
+  --atterrit: linear(0, .137 6%, .390 12%, .627 19%, .803 25%, .914 31%, .976 37%, 1.005 44%,
+    1.014 50%, 1.014 56%, 1.011 62%, 1.007 69%, 1.004 75%, 1.002 81%, 1.001 87%, 1);
+  --spring: var(--atterrit);           /* ancien nom (v1), gardé pour les diapos libres existantes : objets seulement */
+  --d-texte: 500ms; --d-heros: 800ms; --d-sortie: 320ms; --decalage: 90ms;
+}
+
+/* === SCÈNE FIXE 16:9 (base frontend-slides, MIT) === */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--bg); --dy: 20px; }
+.deck-stage.retour { --dy: -20px; }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; }
+.slide.active { visibility: visible; opacity: 1; pointer-events: auto; z-index: 2; }
+.slide.sortante { visibility: visible; opacity: 1; z-index: 1; pointer-events: none; }
+.slide.chaude { visibility: visible; opacity: .004; z-index: 0; }
+img { max-width: none; }
+body { font-family: var(--police-texte); color: var(--ink); -webkit-font-smoothing: antialiased; font-kerning: normal; }
+/* Typographie française : espaces fines insécables gérées dans le texte (\u202f avant ; ! ? et dans « »), guillemets français, vraies apostrophes. */
+::selection { background: var(--accent); color: #fff; }
+
+/* === RÉVÉLATIONS : le texte se DÉPOSE (20 px, sans rebond) ; un seul objet héros ATTERRIT (.r.atterrit) ===
+   Décalages .d1…d6 : 90 ms entre groupes, une seule cascade par diapo, 400 ms au total. */
+.active .r { animation: depose var(--d-texte) var(--ease) var(--d, .15s) both; }
+.active .r.atterrit { animation: atterrit 1100ms var(--atterrit) var(--d, .2s) both; }
+.r.d1 { --d: .15s; } .r.d2 { --d: .23s; } .r.d3 { --d: .31s; } .r.d4 { --d: .39s; } .r.d5 { --d: .47s; } .r.d6 { --d: .55s; }
+/* Au plus 3 objets se déplacent ensemble : à partir du 3e groupe, et pour le décor de la fin, un simple fondu. */
+.active .r.d3, .active .r.d4, .active .r.d5, .active .r.d6, .active .fin .signature.r, .active .fin .adresse.r,
+.slide.fin.active .signature.r, .slide.fin.active .adresse.r { animation-name: fondu; }
+@keyframes depose { from { opacity: 0; transform: translateY(var(--dy)); } to { opacity: 1; transform: none; } }
+@keyframes atterrit { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes tombe { from { opacity: 0; transform: translateY(var(--dy)); } to { opacity: 1; transform: none; } } /* v1, gardé pour les diapos libres */
+@keyframes fondu { from { opacity: 0; } to { opacity: 1; } }
+
+/* === LIGNE DE PROGRESSION : descend au fil de l'exposé, le point la suit === */
+.progression { position: absolute; left: 96px; top: 36px; bottom: 0; width: 2px; z-index: 5; pointer-events: none; --pd: .85s; }
+.progression .rail { position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--ink) 12%, transparent), transparent 92%); }
+.progression .trace { position: absolute; left: 0; top: 0; width: 2px; height: 1080px; background: var(--accent-2); transform-origin: 0 0; transform: scaleY(0); transition: transform var(--pd) var(--pose); }
+.progression .point { position: absolute; left: -10px; top: -11px; width: 22px; height: 22px; transition: transform var(--pd) var(--pose); }
+.progression .point i { position: absolute; inset: 0; border-radius: 50%; background: var(--accent); box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); transition: scale .6s var(--pose); }
+.progression.fin .point i { scale: 1.5; }
+.progression.va .point i { animation: etire var(--pd) var(--ease); }
+.progression.va.monte .point i { transform-origin: 50% 100%; }
+.progression .train { position: absolute; left: -3px; width: 8px; top: 0; height: 0; opacity: 0; filter: blur(2.5px); border-radius: 4px; background: linear-gradient(transparent, var(--accent-2)); }
+.progression.monte .train { background: linear-gradient(var(--accent-2), transparent); }
+.progression.va .train { animation: train var(--pd) var(--ease); }
+@keyframes etire { 0% { transform: none; } 28% { transform: scale(.78, 1.55); } 62% { transform: scale(1.1, .9); } 100% { transform: none; } }
+@keyframes train { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+
+/* === FIL PERSISTANT (option) : un objet du produit qui change d'état à chaque diapo === */
+.fil { position: absolute; right: 100px; top: 52px; z-index: 6; display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 10px 0 24px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke), var(--ombre); font-family: var(--police-texte); font-size: 26px; font-weight: 500; transition: opacity .4s var(--ease); }
+.fil.cache { opacity: 0; }
+.fil .fil-id { color: var(--muted); font-variant-numeric: tabular-nums; }
+.fil .fil-etat { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--soft); }
+.fil .fil-etat i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+.fil.fini .fil-etat i { background: var(--ink); box-shadow: none; }
+.fil .fil-etat.pop { animation: pop .6s var(--pose); }
+.fil .fil-piste { position: absolute; left: 22px; right: 22px; bottom: -10px; height: 2px; border-radius: 2px; background: var(--stroke); overflow: hidden; }
+.fil .fil-piste > div { height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); transition: transform .9s var(--pose); }
+@keyframes pop { from { transform: scale(.94); } to { transform: none; } }
+
+/* === MAGIC MOVE (View Transitions) : noms posés seulement sur la diapo active === */
+.deck-stage[data-t="0"] .slide.active .titre { view-transition-name: vt-titre; }
+.deck-stage[data-t="0"] .slide.active .chiffre-wrap { view-transition-name: vt-chiffre; }
+.deck-stage[data-t="0"] .slide.active .fenetre { view-transition-name: vt-ecran; }
+.deck-stage[data-t="0"] .slide.active .telephone { view-transition-name: vt-tel; }
+.deck-stage[data-t="0"] .slide.active .curseur { view-transition-name: vt-parcours; }
+.deck-stage[data-t="0"] .slide.active [data-vt] { view-transition-name: attr(data-vt type(<custom-ident>)); }
+.deck-stage[data-t="0"] #progression { view-transition-name: vt-progression; }
+.deck-stage[data-t="0"] #fil { view-transition-name: vt-fil; }
+::view-transition-group(*) { animation-duration: .7s; animation-timing-function: var(--in-out); }
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: vt-in .36s var(--ease) .06s both; }
+::view-transition-image-pair(root) { isolation: auto; }
+/* les éléments persistants ne participent pas : ils gardent leurs propres transitions */
+::view-transition-group(vt-progression), ::view-transition-group(vt-fil) { animation: none; }
+::view-transition-old(vt-progression), ::view-transition-old(vt-fil) { display: none; }
+::view-transition-new(vt-progression), ::view-transition-new(vt-fil) { animation: none; }
+/* le texte garde sa taille pendant que sa boîte voyage ; les écrans se redimensionnent comme dans Keynote */
+::view-transition-old(vt-titre), ::view-transition-new(vt-titre),
+::view-transition-old(vt-chiffre), ::view-transition-new(vt-chiffre) { inline-size: auto; block-size: auto; }
+::view-transition-old(vt-titre), ::view-transition-old(vt-chiffre) { animation: vt-out .26s cubic-bezier(.55, 0, 1, .45) both; }
+::view-transition-old(vt-ecran), ::view-transition-old(vt-tel) { animation: vt-main .7s linear both; }
+::view-transition-new(vt-titre), ::view-transition-new(vt-chiffre), ::view-transition-new(vt-ecran), ::view-transition-new(vt-tel) { animation: vt-in .4s var(--ease) .3s both; }
+::view-transition-old(vt-parcours), ::view-transition-new(vt-parcours) { animation: none; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+@keyframes vt-main { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+
+/* === CHROME HORS SCÈNE === */
+.indice, .compte, .variante { position: fixed; bottom: 18px; z-index: 1000; font: 500 13px/1 var(--police-texte); letter-spacing: .02em; user-select: none; pointer-events: none; }
+.indice { left: 50%; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 40%, transparent); transition: opacity 1s; }
+.compte { display: none; right: 22px; }
+.variante { left: 22px; color: transparent; transition: color .6s var(--ease); }
+.variante.on { color: color-mix(in srgb, var(--ink) 80%, transparent); transition-duration: .1s; }
+
+/* === PROMPTEUR (?prompteur) : le mot déclencheur de l'étape est surligné === */
+.prompteur { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2000; max-height: 42vh; overflow: auto; box-sizing: border-box; padding: 18px max(28px, env(safe-area-inset-left)) max(22px, env(safe-area-inset-bottom)); background: rgba(12, 13, 16, .92); color: #fff; font: 500 clamp(18px, 2.4vw, 34px)/1.4 var(--police-texte); }
+.prompteur.cache { display: none; }
+.avec-prompteur .indice { display: none; }
+.prompteur .tete { font-size: 14px; opacity: .55; margin-bottom: 8px; letter-spacing: .02em; }
+.prompteur .fleche { background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; }
+.prompteur .pause { opacity: .5; font-style: italic; }
+.prompteur mark { background: none; color: inherit; box-shadow: inset 0 -.18em 0 var(--accent); }
+.prompteur .ensuite { margin-top: 10px; font-size: .55em; opacity: .5; }
+
+/* === IMPRESSION : une diapo par page, état final === */
+@page { size: 1920px 1080px; margin: 0; }
+@media print {
+  html, body { width: 1920px; height: auto; overflow: visible; background: var(--bg-solid); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .deck-viewport { position: static; overflow: visible; }
+  .deck-stage { position: static; width: 1920px; height: auto; transform: none !important; background: none; overflow: visible; }
+  .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; break-after: page; transform: none !important; clip-path: none !important; background: var(--bg); }
+  .slide:last-child { break-after: auto; }
+  .slide, .slide *, .slide *::before, .slide *::after { animation: none !important; transition: none !important; }
+  .progression, .fil, .indice, .compte, .variante, .prompteur { display: none !important; }
+  .folio { display: block !important; }
+  .ch { opacity: 1 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .ch { opacity: 1 !important; }
+}
+html.statique *, html.statique *::before, html.statique *::after { animation: none !important; transition: none !important; }
+html.statique .ch { opacity: 1 !important; }

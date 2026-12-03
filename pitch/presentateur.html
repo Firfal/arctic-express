@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Présentateur</title>
+<link rel="stylesheet" href="css/jetons.css">
+<link rel="stylesheet" href="css/polices.css">
+<link rel="stylesheet" href="css/moteur.css">
+<style>
+  /* Mode présentateur : s'ouvre avec P depuis le deck. Mêmes jetons que le deck. */
+  html, body { overflow: auto; background: var(--bg-solid); }
+  body { font-family: var(--police-texte); color: var(--ink); margin: 0; }
+  .p { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: auto 1fr; gap: 24px; padding: 28px; height: 100vh; box-sizing: border-box; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 28px; }
+  .chrono { font-size: 64px; font-weight: 500; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .vise { display: flex; flex-direction: column; gap: 6px; font-size: 17px; color: var(--muted); }
+  .vise b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ecart { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--soft); }
+  .ecart.retard { background: var(--ink); color: #fff; }
+  header .esp { flex: 1; }
+  button { font: 500 16px var(--police-texte); height: 42px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--card); box-shadow: inset 0 0 0 1px var(--stroke); color: var(--ink); cursor: pointer; }
+  button:active { transform: scale(.97); }
+  button.pri { background: var(--ink); color: #fff; box-shadow: none; }
+  .gauche { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  .ou { display: flex; align-items: center; gap: 14px; font-size: 18px; color: var(--muted); white-space: nowrap; }
+  .ou b { overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 24px; color: var(--ink); font-weight: 600; letter-spacing: -.02em; }
+  .ou .orateur { margin-left: auto; height: 32px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 16px; }
+  .notes { flex: 1; overflow: auto; background: var(--card); border-radius: 20px; box-shadow: inset 0 0 0 1px var(--stroke); padding: 28px 32px; font-size: 30px; line-height: 1.45; letter-spacing: -.01em; }
+  .notes .fleche { background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; font-weight: 600; }
+  .notes .pause { color: var(--muted); font-style: italic; }
+  .notes mark { background: none; color: inherit; box-shadow: inset 0 -.2em 0 var(--accent); font-weight: 600; } /* le mot sur lequel le geste part */
+  .droite { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .vue { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--stroke), 0 10px 30px -12px rgba(17,19,17,.25); background: var(--bg); }
+  .vue iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .etiq { font-size: 15px; color: var(--muted); }
+  .suivante { opacity: .85; }
+</style>
+</head>
+<body>
+<div class="p">
+  <header>
+    <div class="chrono" id="chrono">0:00</div>
+    <div class="vise"><span>Fin visée de cette diapo : <b id="vise">0:20</b></span><span id="cible"></span></div>
+    <span class="ecart" id="ecart">à l'heure</span>
+    <span class="esp"></span>
+    <button id="zero">Chrono à zéro</button>
+    <button id="prec">← Précédent</button>
+    <button id="suiv" class="pri">Suivant →</button>
+  </header>
+  <div class="gauche">
+    <div class="ou"><b id="titre"></b><span id="pos"></span><span class="orateur" id="orateur"></span></div>
+    <div class="notes" id="notes"></div>
+  </div>
+  <div class="droite">
+    <div class="etiq">À l'écran</div>
+    <div class="vue"><iframe id="actuelle" src="index.html?apercu#1" title="Diapo actuelle"></iframe></div>
+    <div class="etiq">Ensuite</div>
+    <div class="vue suivante"><iframe id="suivante" src="index.html?apercu#2" title="Diapo suivante"></iframe></div>
+  </div>
+</div>
+<script src="js/contenu.js"></script>
+<script>
+(() => {
+  const D = window.DIAPOS, M = window.MARQUE || {};
+  if (M.duree) document.getElementById("cible").innerHTML = `Durée cible : <b>${M.duree.cible}</b> sur ${M.duree.limite}`;
+  const deck = window.opener;
+  const envoyer = (m) => { if (deck && !deck.closed) deck.postMessage({ type: "deck-cmd", ...m }, "*"); };
+  const $ = (id) => document.getElementById(id);
+  let etat = { diapo: 0, etape: 0, debut: null };
+  const sec = (t) => { const [m, s] = t.split(":").map(Number); return m * 60 + s; };
+  const mmss = (s) => `${s < 0 ? "−" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
+  const titreDe = (d) => ((d.titre || "").replace(/<[^>]+>/g, " ") || ((d.etapes || [{}])[0].ligne1) || (d.id === "accroche" ? "Accroche" : d.id)).replace(/<br>/g, " ");
+  function ajusterVues() { document.querySelectorAll(".vue").forEach((v) => { v.querySelector("iframe").style.transform = `scale(${v.clientWidth / 1920})`; }); }
+  function afficher() {
+    const d = D[etat.diapo];
+    $("titre").textContent = titreDe(d);
+    $("pos").textContent = `Diapo ${etat.diapo + 1} / ${D.length}` + ((d.etapes || [{}]).length > 1 ? ` · étape ${etat.etape + 1} / ${(d.etapes || [{}]).length}` : "");
+    $("orateur").textContent = d.orateur || "";
+    $("vise").textContent = d.fin || "–";
+    const mot = ((d.etapes || [])[etat.etape] || {}).mot;
+    let notes = d.notes || "";
+    if (mot) { const rx = new RegExp(mot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); notes = notes.replace(rx, (m) => `<mark>${m}</mark>`); }
+    $("notes").innerHTML = notes.replace(/→/g, '<span class="fleche">→ clic</span>').replace(/\[pause\]/g, '<span class="pause">[pause]</span>');
+    $("actuelle").src = `index.html?apercu#${etat.diapo + 1}.${etat.etape + 1}`;
+    const n = etat.etape < (d.etapes || [{}]).length - 1 ? [etat.diapo, etat.etape + 1] : [Math.min(etat.diapo + 1, D.length - 1), 0];
+    $("suivante").src = `index.html?apercu#${n[0] + 1}.${n[1] + 1}`;
+  }
+  setInterval(() => {
+    const t = etat.debut ? (Date.now() - etat.debut) / 1000 : 0;
+    $("chrono").textContent = mmss(t);
+    const ecart = D[etat.diapo].fin ? t - sec(D[etat.diapo].fin) : 0;
+    const e = $("ecart");
+    if (!etat.debut) { e.textContent = "en attente"; e.classList.remove("retard"); }
+    else if (ecart > 0) { e.textContent = `+${mmss(ecart)} de retard`; e.classList.add("retard"); }
+    else { e.textContent = `${mmss(-ecart)} d'avance`; e.classList.remove("retard"); }
+  }, 250);
+  addEventListener("message", (ev) => { const m = ev.data || {}; if (m.type === "deck-etat") { etat = m; afficher(); } });
+  $("suiv").onclick = () => envoyer({ action: "suivant" });
+  $("prec").onclick = () => envoyer({ action: "precedent" });
+  $("zero").onclick = () => envoyer({ action: "chrono", valeur: Date.now() });
+  addEventListener("keydown", (e) => {
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); envoyer({ action: "suivant" }); }
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); envoyer({ action: "precedent" }); }
+    else if (e.key === "r" || e.key === "R") envoyer({ action: "chrono", valeur: Date.now() });
+  });
+  addEventListener("resize", ajusterVues);
+  ajusterVues(); afficher();
+  envoyer({ action: "bonjour" });
+})();
+</script>
+</body>
+</html>

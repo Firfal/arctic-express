@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sauna Shipper · pitch</title>
+<link rel="stylesheet" href="css/jetons.css">
+<script>
+  // ?typo=<nom> : essaie le système typographique css/typo-<nom>.css (comparaison, voir npm run planche-typo).
+  (() => { const t = new URLSearchParams(location.search).get("typo"); if (t && /^[a-z0-9-]+$/.test(t)) document.write(`<link rel="stylesheet" href="css/typo-${t}.css">`); })();
+</script>
+<link rel="stylesheet" href="css/moteur.css">
+<link rel="stylesheet" href="css/diapos.css">
+<link rel="stylesheet" href="css/ecrans.css">
+<link rel="stylesheet" href="css/deck.css">
+</head>
+<body>
+<!--
+  Ouvrir dans Chrome (Magic Move = View Transitions ; Safari retombe sur un fondu, T bascule sur « Coupe »).
+  → / espace : avancer · ← : revenir · F : plein écran · P : présentateur · T : transition · R : chrono à zéro
+  ?prompteur : texte parlé en bas de l'écran (N le masque) · ?statique : sans mouvement · ?from=N#M&freeze=ms : vérifier une transition
+  Contenu et texte parlé : js/contenu.js · captures : captures/liste.json puis npm run captures
+-->
+<div class="deck-viewport">
+  <div class="deck-stage" id="scene">
+    <!-- Fil persistant (option, façon ticket) : un objet du produit qui change d'état à chaque diapo (DIAPOS[i].etat).
+    <div class="fil" id="fil" aria-live="polite"><span class="fil-id">Demande #0412</span><span class="fil-etat"><i></i><b></b></span><div class="fil-piste"><div></div></div></div>
+    -->
+  </div>
+</div>
+<div class="indice">→ ou espace · F plein écran · P présentateur</div>
+<div class="compte" aria-live="polite"></div>
+<div class="variante" aria-live="polite"></div>
+
+<!-- Écrans recréés en HTML (option) : <template id="ecran-ID">, utilisés comme une capture (fenetre: { cap: "ID" }).
+     Fenêtre : 1440 × 900 ; téléphone : 390 × 844. Dessinés avec les jetons et composants de l'app, à sa taille réelle.
+<template id="ecran-exemple">
+  <div style="padding:56px 64px;font-size:22px">…</div>
+</template>
+-->
+
+<script src="vendor/gsap.min.js"></script>
+<script src="captures/manifeste.js"></script>
+<script src="js/contenu.js"></script>
+<script src="js/moteur.js"></script>
+</body>
+</html>

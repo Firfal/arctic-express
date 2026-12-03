@@ -1,0 +1,73 @@
+/* =====================================================================
+   SAUNA SHIPPER · direction unique demandée par le propriétaire : fond presque
+   noir, un accent froid, grande grotesque serrée, filets d'un pixel, écrans
+   réels du produit dans des cadres nets, beaucoup de vide. Aucun dégradé,
+   aucune lueur, aucune forme décorative. Toutes les couleurs sont des jetons.
+   Échelle : 28 mention · 36 légende · 44 appui/titre · 88 chiffre · 128 héros · 300 chiffre héros.
+   ===================================================================== */
+.slide { color: var(--ink); }
+.slide.libre > .titre, .libre > .titre { left: 120px; top: 84px; width: 1680px; margin: 0; font-size: var(--titre-taille); font-weight: 400; letter-spacing: -.015em; color: var(--ink); line-height: 1.1; }
+.libre { font-family: var(--police-texte); letter-spacing: var(--texte-approche); }
+.libre * { box-sizing: border-box; }
+.h { position: absolute; margin: 0; font-family: var(--police-titre); font-weight: 600; font-size: var(--heros-taille); line-height: .98; letter-spacing: -.045em; color: var(--ink); white-space: nowrap; }
+.h b { font-weight: 600; color: var(--accent); }
+.h i { font-style: normal; color: var(--muted); }
+.p { position: absolute; margin: 0; font-size: 36px; line-height: 1.3; color: var(--muted); font-weight: 400; }
+.p b { color: var(--ink); font-weight: 500; }
+.m { position: absolute; margin: 0; font-size: 28px; line-height: 1.3; color: var(--muted); }
+.mono { font-family: var(--police-mono); letter-spacing: 0; }
+.a { color: var(--accent); }
+
+/* Cadre d'écran : capture réelle du produit, filet d'un pixel, aucun effet. */
+.cadre { position: absolute; overflow: hidden; border-radius: var(--radius-screen); background: var(--ink); box-shadow: 0 0 0 1px var(--stroke); }
+.cadre img { display: block; width: 100%; height: auto; }
+
+/* Lignes à filets (tableau sobre). */
+.rangs { position: absolute; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--stroke); }
+.rangs li { display: flex; align-items: baseline; justify-content: space-between; gap: 32px; padding: 20px 0; border-bottom: 1px solid var(--stroke); font-size: 36px; color: var(--muted); }
+.rangs li b { color: var(--ink); font-weight: 500; }
+.rangs li span { text-align: right; }
+.rangs li.total b, .rangs li.total span { color: var(--accent); font-weight: 600; }
+
+/* === LE FIL : Ask → Check → Guard → Deal → Pay → Report. Élément de signature, présent sous chaque diapo. === */
+.fil6 { position: absolute; left: 120px; top: 968px; width: 1680px; height: 60px; display: grid; grid-template-columns: repeat(6, 1fr); border-top: 1px solid var(--stroke); view-transition-name: fil6; }
+.fil6 span { position: relative; padding-top: 18px; font-size: 28px; font-weight: 500; color: var(--muted); letter-spacing: -.01em; }
+.fil6 span::before { content: ""; position: absolute; left: 0; top: -5px; width: 9px; height: 9px; border-radius: 50%; background: var(--stroke); }
+.fil6 span.on { color: var(--ink); }
+.fil6 span.on::before { background: var(--accent); }
+.fil6 span.on::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--accent); }
+
+/* Diapo 4 : le fil entier, en grand. */
+.chaine { position: absolute; left: 120px; top: 560px; width: 1680px; display: grid; grid-template-columns: repeat(6, 1fr); border-top: 1px solid var(--accent); }
+.chaine div { position: relative; padding: 44px 28px 0 0; }
+.chaine div::before { content: ""; position: absolute; left: 0; top: -8px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); }
+.chaine em { display: block; font-style: normal; font-family: var(--police-mono); font-size: 28px; color: var(--muted); }
+.chaine b { display: block; margin: 6px 0 18px; font-size: 64px; font-weight: 600; letter-spacing: -.04em; color: var(--ink); line-height: 1; }
+.chaine p { margin: 0; font-size: 36px; line-height: 1.3; color: var(--muted); }
+
+/* Diapo 2 : trois alternatives. */
+.alt { position: absolute; left: 120px; top: 560px; width: 1680px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--stroke); }
+.alt div { padding: 36px 48px 0 0; }
+.alt div + div { padding-left: 48px; border-left: 1px solid var(--stroke); }
+.alt b { display: block; font-size: 44px; font-weight: 600; letter-spacing: -.03em; color: var(--ink); }
+.alt p { margin: 14px 0 0; font-size: 36px; line-height: 1.25; color: var(--muted); }
+
+/* Chiffre héros. */
+.n { position: absolute; margin: 0; font-family: var(--police-chiffre); font-weight: 600; letter-spacing: -.055em; line-height: .86; font-size: 300px; color: var(--accent); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+/* Outils MCP. */
+.outils { position: absolute; display: flex; flex-wrap: wrap; gap: 12px 14px; margin: 0; padding: 0; list-style: none; }
+.outils li { font-family: var(--police-mono); font-size: 28px; color: var(--ink); padding: 8px 16px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--stroke); background: var(--card); }
+
+/* Fin. */
+.nom { position: absolute; margin: 0; font-family: var(--police-titre); font-weight: 600; font-size: 44px; letter-spacing: -.03em; color: var(--ink); }
+
+/* Habillage du moteur sur fond sombre. */
+.indice, .variante { display: none !important; }
+.compte { color: var(--muted); }
+.folio { color: var(--muted); }
+.libre > .titre.h { width: auto; font-size: var(--heros-taille); font-weight: 600; color: var(--ink); letter-spacing: -.045em; line-height: .98; }
+
+.fin .signature, .signature { position: absolute; }
+.libre .source { font-family: var(--police-texte); letter-spacing: var(--texte-approche); }
+.libre p.source { font-size: 44px; color: var(--ink); }
