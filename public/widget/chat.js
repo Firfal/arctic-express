@@ -35,7 +35,13 @@ const state = {
 };
 
 // ---- rendering -------------------------------------------------------------
-function scrollDown() { requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; }); }
+// Now, and again after layout: a frame may not come at once (background tab, late fonts).
+function scrollDown() {
+  thread.scrollTop = thread.scrollHeight;
+  requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; });
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(scrollDown);
+if (window.ResizeObserver) new ResizeObserver(scrollDown).observe(thread);
 function append(node) {
   if (state.typingEl) thread.insertBefore(node, state.typingEl); else thread.appendChild(node);
   scrollDown();
@@ -55,7 +61,7 @@ function setTyping(on) {
 
 function bubble(role, text) {
   const wrap = el('div', `msg ${role}`);
-  if (role === 'buyer_agent') wrap.append(el('div', 'who', '🤖 Buyer\'s AI agent'));
+  if (role === 'buyer_agent') wrap.append(el('div', 'who', 'Buyer\'s AI agent'));
   const b = el('div', 'bubble', text);
   wrap.append(b);
   wrap.bubble = b;
@@ -66,7 +72,7 @@ function renderProduct(p) {
   const card = el('div', 'card product');
   const thumb = el('div', 'thumb');
   const img = p.image && safeUrl(new URL(p.image, state.cfg.pageUrl || location.href).href);
-  if (img) thumb.style.backgroundImage = `url("${img.replace(/"/g, '%22')}")`; else thumb.textContent = '🛍️';
+  if (img) thumb.style.backgroundImage = `url("${img.replace(/"/g, '%22')}")`; else thumb.textContent = (p.name || '?').trim().charAt(0).toUpperCase();
   const body = el('div');
   body.append(el('div', 'name', p.name || 'This product'));
   if (p.priceCents) body.append(el('div', 'meta', `List price ${money(p.priceCents, p.currency)}`));
@@ -85,7 +91,7 @@ function renderMarket(m) {
     row.append(el('span', 'amount', c.priceCents != null ? money(c.priceCents, c.currency) : '—'));
     const url = safeUrl(c.url);
     if (url) {
-      const a = el('a', null, `${host(url)} ↗`);
+      const a = el('a', null, host(url));
       a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
       row.append(a);
     }
@@ -107,7 +113,7 @@ function fillOffer(card, o) {
   const qty = o.quantity || 1;
   const list = o.listPriceCents || (state.product && state.product.priceCents) || o.priceCents;
   const kicker = el('div', 'kicker', o.by === 'buyer' ? 'Your offer' : 'Offer from the store');
-  if (o.status === 'accepted') kicker.append(el('span', 'pill good', 'Accepted ✓'));
+  if (o.status === 'accepted') kicker.append(el('span', 'pill good', 'Accepted'));
   else if (o.status === 'refused') kicker.append(el('span', 'pill bad', 'Refused'));
   else if (o.status === 'expired') kicker.append(el('span', 'pill', 'Expired'));
   const priceRow = el('div', 'price-row');
@@ -121,7 +127,7 @@ function fillOffer(card, o) {
   }
   if (o.concessions && o.concessions.length) {
     const chips = el('div', 'chips');
-    o.concessions.forEach((c) => chips.append(el('span', 'chip', `+ ${typeof c === 'string' ? c : c.label}`)));
+    o.concessions.forEach((c) => chips.append(el('span', 'chip', typeof c === 'string' ? c : c.label)));
     card.append(chips);
   }
   if (qty > 1) {
@@ -185,10 +191,10 @@ function renderCheckout(c) {
     card.append(row);
   }
   const url = safeUrl(c.url);
-  const a = el('a', 'btn', c.provider === 'mock' ? 'Pay now (mock checkout) ↗' : 'Pay securely with Creem ↗');
+  const a = el('a', 'btn', c.provider === 'mock' ? 'Pay now (mock checkout)' : 'Pay with Creem');
   if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else a.setAttribute('disabled', '');
   card.status = el('div', 'pay-status');
-  card.append(a, card.status);
+  card.append(a, card.status, el('div', 'secure', c.provider === 'mock' ? 'Mock checkout, no real payment' : 'Secure checkout by Creem'));
   return card;
 }
 
@@ -423,7 +429,103 @@ function renderQuick() {
 }
 
 $('launcher').onclick = () => setOpen(!state.open);
-$('minimise').onclick = () => setOpen(false);
+$('minimise').onclick = () => { $('menu').hidden = true; setOpen(false); };
+$('closeBtn').onclick = () => setOpen(false);
+
+// ---- tabs, menu, composer tools ----------------------------------------------
+function showTab(name) {
+  const connect = name === 'connect';
+  $('viewChat').hidden = connect;
+  $('viewConnect').hidden = !connect;
+  $('tabChat').classList.toggle('is-on', !connect);
+  $('tabConnect').classList.toggle('is-on', connect);
+  $('tabChat').setAttribute('aria-selected', String(!connect));
+  $('tabConnect').setAttribute('aria-selected', String(connect));
+  if (connect) renderConnect(); else scrollDown();
+}
+$('tabChat').onclick = () => showTab('chat');
+$('tabConnect').onclick = () => showTab('connect');
+$('toolConnect').onclick = () => showTab('connect');
+$('home').onclick = () => { showTab('chat'); requestAnimationFrame(() => { thread.scrollTop = 0; }); };
+$('toolOffer').onclick = () => {
+  const input = $('input');
+  if (!input.value.trim()) input.value = 'I can offer € ';
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  syncComposer();
+};
+$('menuBtn').onclick = (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
+document.addEventListener('click', () => { $('menu').hidden = true; });
+$('menuNew').onclick = () => {
+  if (embedded) return toParent({ type: 'reset_request' }); // widget.js issues a new session, then reloads us
+  try { Object.keys(localStorage).filter((k) => /^nc[:-]/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
+  location.reload();
+};
+
+async function copyText(text, button) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = el('textarea');
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
+  const label = button.textContent;
+  button.textContent = 'Copied';
+  button.classList.add('done');
+  setTimeout(() => { button.textContent = label; button.classList.remove('done'); }, 1400);
+}
+
+// AI Connect: how an external agent joins the same negotiation. Static help text
+// plus the endpoint of this deployment; it calls nothing.
+function renderConnect() {
+  const view = $('viewConnect');
+  if (view.childElementCount) return;
+  const endpoint = `${state.ctx.apiUrl}/mcp`;
+  const config = JSON.stringify({ mcpServers: { [state.cfg.websiteId || 'store']: { type: 'http', url: endpoint } } }, null, 2);
+  const copyBtn = (text) => { const b = el('button', 'copy', 'Copy'); b.type = 'button'; b.onclick = () => copyText(text, b); return b; };
+  const card = (kicker, ...children) => { const c = el('div', 'card'); c.append(el('div', 'kicker', kicker), ...children); return c; };
+  const list = (cls, rows) => {
+    const ul = el(cls === 'steps' ? 'ol' : 'ul', cls);
+    rows.forEach(([code, text]) => {
+      const li = el('li');
+      if (cls === 'tools') li.append(el('code', null, code), el('span', null, text));
+      else { const span = el('span'); span.append(el('b', null, code), ` ${text}`); li.append(span); }
+      ul.append(li);
+    });
+    return ul;
+  };
+
+  const endpointRow = el('div', 'endpoint');
+  endpointRow.append(el('code', null, endpoint), copyBtn(endpoint));
+  const snippet = el('pre', 'snippet', config);
+  snippet.append(copyBtn(config));
+
+  const here = el('p');
+  here.append('Product on this page: ');
+  here.append(el('code', null, state.ctx.productId || 'not detected'));
+
+  view.append(
+    el('h2', null, 'Bring your own agent'),
+    el('p', null, 'This store negotiates with AI agents too. Your agent talks to the same seller, gets the same prices and the same checkout as this chat.'),
+    card('MCP endpoint', endpointRow, el('p', null, 'Add it to your agent\'s MCP configuration:'), snippet),
+    card('Tools', list('tools', [
+      ['list_products', 'The catalog: ids, names, list prices.'],
+      ['start_negotiation', 'Open a negotiation on a product.'],
+      ['send_message', 'Offer, counter, ask, or accept.'],
+      ['get_negotiation', 'Messages, deal, checkout link, payment status.']
+    ]), here),
+    card('How a deal closes', list('steps', [
+      ['Negotiate.', 'Your agent sends offers; the seller answers with market evidence and counteroffers.'],
+      ['Agree.', 'When both sides accept, the store\'s server creates the checkout. checkoutUrl appears in the result.'],
+      ['Pay.', 'Open the link. paymentStatus turns to paid once the payment is confirmed.']
+    ])),
+    card('In the browser (WebMCP)', el('p', null, 'Browser agents can skip the setup: this page registers the same negotiation as WebMCP tools (negotiation_start, negotiation_submit_offer, negotiation_accept_offer…), also available as window.NegotiationChat. What they say shows up in this chat.'))
+  );
+}
 $('input').addEventListener('input', (e) => {
   e.target.style.height = 'auto';
   e.target.style.height = `${Math.min(e.target.scrollHeight, 96)}px`;
@@ -516,6 +618,9 @@ function init(cfg) {
   const logo = brand.logo && safeUrl(new URL(brand.logo, cfg.pageUrl || location.href).href);
   if (logo) $('brandAvatar').style.backgroundImage = `url("${logo.replace(/"/g, '%22')}")`;
   else $('brandAvatar').textContent = name.trim().charAt(0).toUpperCase();
+  // The seller's avatar next to each message: the logo, or the store's initial.
+  root.style.setProperty('--brand-initial', JSON.stringify(name.trim().charAt(0).toUpperCase()));
+  if (logo) root.style.setProperty('--brand-logo', `url("${logo.replace(/"/g, '%22')}")`);
   $('mockTag').hidden = state.adapter.name !== 'mock';
   root.classList.toggle('mobile', !!cfg.mobile);
   root.classList.toggle('side-left', cfg.side === 'left');

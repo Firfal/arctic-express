@@ -191,6 +191,8 @@
       isOpen = !!msg.open;
       layout();
       emit(isOpen ? 'open' : 'close');
+    } else if (msg.type === 'reset_request') {
+      api.reset();
     } else if (msg.type === 'event') {
       emit(msg.event.type, msg.event);
     } else if (msg.type === 'rpc_result' && pending[msg.id]) {

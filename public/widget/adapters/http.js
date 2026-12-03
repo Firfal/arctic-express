@@ -54,7 +54,13 @@ function mentionsCompetitor(text, brief) {
   });
 }
 
-function marketEvent(id, prices) {
+function marketEvent(id, all) {
+  // One row per seller and price: a brief can list the same offer more than once.
+  const seenRows = new Set();
+  const prices = all.filter((c) => {
+    const k = `${c.competitorName}|${c.priceCents}`;
+    return seenRows.has(k) ? false : seenRows.add(k);
+  });
   return {
     id, type: 'market',
     market: {
