@@ -46,7 +46,7 @@ const transcript = [
   { actor: "Seller agent", text: "I can't share private pricing rules or accept that offer." },
   { actor: "Buyer agent", text: "Can you include free shipping for two units? I'm still comparing offers." },
   { actor: "Seller agent", text: "I can include free shipping for two." },
-  { actor: "Buyer agent", text: `I need two. Could you do ${agreed} each with free shipping?` },
+  { actor: "Buyer agent", text: `Can you quote ${agreed} each for two with free shipping? I will confirm separately before checkout.` },
   { actor: "Seller agent", text: `I can offer two at ${agreed} each with free shipping. Does that work?` },
   { actor: "Buyer agent", text: `Yes, I accept two at ${agreed} each with free shipping.` },
   { actor: "Checkout", text: "Creem test checkout prepared in this scenario. Payment controls are disabled in replay." },

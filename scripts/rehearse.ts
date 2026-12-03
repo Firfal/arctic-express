@@ -169,7 +169,7 @@ async function live() {
     // Ask for the first visible grid step from the public list price.
     const firstStep = Math.max(100, Math.round(list * 4 / 10_000) * 100);
     const target = list % 100 ? Math.floor(list / 100) * 100 : list - firstStep;
-    const { fresh: counter } = await send(`I need two. Could you do ${euro(target)} each with free shipping?`);
+    const { fresh: counter } = await send(`Can you quote ${euro(target)} each for two with free shipping? I will confirm separately before checkout.`);
     requireStep(!view.deal, "model", "The seller closed before the buyer agreed.");
     const quotes = [...new Set(counter.filter((m) => m.role === "seller").flatMap((m) => quotedPrices(m.text))
       .filter((amount) => amount > 100 && amount < list))];
