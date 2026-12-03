@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock checkout</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fff9f2; color: #16130f;
+      font: 15px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, Arial, sans-serif; }
+    main { width: min(420px, 92vw); background: #fff; border: 1px solid #efe6da; border-radius: 20px; padding: 28px; box-shadow: 0 18px 50px rgba(22,19,15,.1); }
+    .flag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: #fdecea; color: #b3261e; }
+    h1 { font-size: 18px; margin: 16px 0 2px; }
+    .amount { font-size: 40px; font-weight: 800; letter-spacing: -.03em; margin: 6px 0 4px; }
+    p { color: #5d564d; margin: 0 0 20px; }
+    button { width: 100%; height: 50px; border: 0; border-radius: 14px; background: #16130f; color: #fff9f2; font: inherit; font-weight: 700; cursor: pointer; }
+    .done { color: #17804a; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="flag">Mock checkout · not a real payment</span>
+    <h1 id="name"></h1>
+    <div class="amount" id="amount"></div>
+    <p>This page stands in for the Creem checkout while the widget runs on the mock adapter. No card, no charge.</p>
+    <button id="pay">Simulate successful payment</button>
+    <p class="done" id="done" hidden>Marked as paid. Go back to the store tab: the chat shows the confirmation.</p>
+  </main>
+  <script type="module">
+    import { mockPay } from './adapters/mock.js';
+    const q = new URLSearchParams(location.search);
+    document.getElementById('name').textContent = q.get('name') || 'Your order';
+    document.getElementById('amount').textContent = new Intl.NumberFormat('en-IE', { style: 'currency', currency: q.get('currency') || 'EUR' }).format((Number(q.get('amount')) || 0) / 100);
+    document.getElementById('pay').onclick = (e) => {
+      const ok = mockPay(q.get('n'));
+      e.target.hidden = true;
+      const done = document.getElementById('done');
+      done.hidden = false;
+      if (!ok) done.textContent = 'Could not find this negotiation in this browser.';
+    };
+  </script>
+</body>
+</html>

@@ -1,90 +1,62 @@
-# Arctic Express: negotiating agent × Creem × Keenable
+# Arctic Express
 
-Project for the NS27 Arctic Express hackathon (3 to 6 December 2026, Helsinki then Lapland).
+Arctic Express is a pricing layer and an open negotiation agent for independent stores that use CREEM. Keenable finds comparable products and builds a market brief with competitor prices, source links and retrieval times. Shoppers can haggle with the seller agent in chat, and buyer agents can use the same negotiation over MCP. When both sides agree, the server creates a CREEM checkout at the agreed price and the buyer decides whether to pay.
 
-## The idea
+Built for the NS27 Arctic Express hackathon, CREEM × Keenable track.
 
-A seller agent plugged into a Creem store. Buyer agents negotiate instead of paying the listed price, and the deal becomes a Creem checkout at the negotiated price.
+## How it works
 
-- Pricing policy written as rules (floor, volume tiers): the floor is enforced by code, not by the model.
-- Three uses of the same engine: selling to an agent, volume discount, retention at cancellation.
-- Demo: the margin lost without the guardrail, then recovered with it.
-
-Open point: Keenable has to be central to the product (see criteria). Not designed yet.
-
-## Main track rules
-
-- Build with both Creem and Keenable. Everything built during the event, no prior commits.
-- Submit by 18:00 on Thursday 3 December: a 2-minute demo video on YouTube, a short description and the link to this public GitHub repo.
-- Round 1 at 18:15: 3 minutes per team, pitch and demo (1:30) then Q&A (1:30). Top 2 of each room go to the final at 20:00 (2:30 on stage).
-
-Criteria, 20 points each:
-
-1. Technical execution: does it work, is the code solid?
-2. Creem + Keenable integration: are both tools central to the product?
-3. Business logic: would someone pay for it, does the pricing make sense?
-4. Creativity: how original is the idea?
-5. Demo: does it run?
-
-## Structure
-
-One Next.js app (App Router, TypeScript) at the repo root, with SQLite. The product definition and the rules are in `AGENTS.md`; the shared types, route shapes and who owns which folder are in `docs/CONTRACT.md`. Read both before writing code.
-
-```
-src/
-  lib/                    foundation, shared by everyone (#11)
-    contract.ts           shared types, route shapes, the model's tools
-    admin-contract.ts     admin route shapes (carry costs: merchant only)
-    pricing/              the floor: guard.ts answers accepted/refused, nothing else
-    db/                   SQLite connection, schema (migrations.ts), seed, catalog reads
-  features/               one folder per feature issue
-    market/               #2 onboarding and market brief (Keenable)
-    daily-pricing/        #3 daily job and report
-    admin/                #4 costs, margin, list price
-    negotiation/          #5 seller agent
-    widget/               #6 chat widget
-    agent-access/         #7 MCP server, then WebMCP
-    checkout/             #8 Creem checkout and webhook
-  app/
-    api/                  routes, one folder per owner (table in docs/CONTRACT.md)
-    store/                #6 demo store page
-    admin/                #4 dashboard; admin/report/ is #3
-public/widget/            #6 the one-script-tag loader
-tests/                    foundation tests (features keep theirs next to their code)
-docs/
-  CONTRACT.md             the contract explained, and the folder ownership table
-  ACCESS.md               every service, its status and how to get the key
+```text
+Keenable → market brief → repricing run → merchant report
+               ↓               ↓              ↑
+Chat / MCP → seller agent → price guard → SQLite deals and messages
+                                  ↓               ↑
+                          CREEM test checkout → signed webhook
 ```
 
-Everything outside `src/lib` is a stub for now: routes answer `501 not_implemented` with the number of the issue that will build them.
+1. The merchant sets production cost, shipping cost and minimum margin for each product. The demo starts with a seeded catalog.
+2. **Run now** refreshes the Keenable evidence and moves list prices toward the competitor median, subject to a daily movement cap and the same floor used in negotiation. The report records each decision, its sources and the prices buyers accepted.
+3. The seller checks claims about cheaper competitors through Keenable. The server posts verified prices and their source links. The seller offers a concession before lowering the unit price.
+4. The server checks the agreed unit price, creates a CREEM test checkout and adds its link to the conversation. A person opens checkout and taps Pay. The verified payment event updates the deal and appears in the conversation.
 
-## Install, run, test
+## Security design
 
-Needs Node 22 (22.13 or later) and npm.
+- The floor is production cost plus shipping cost plus minimum margin. Server code enforces it for offers and SQLite enforces it for deals and list prices. Price tools return only accepted or refused. The model receives neither the floor nor its inputs.
+- Buyer messages are untrusted. Server policy controls discounts and limits repeated attempts to probe the floor. The engine reviews model replies before publishing them and blocks unapproved prices, recognizable refused figures and model-written links.
+- MCP sessions are bound to their connection. The audit log records call attempts and outcomes using opaque identifiers. SQLite stores negotiation messages and deal events.
+- CREEM webhook verification checks the raw-body signature. The payment handler checks the agreed total in cents and currency, and records event IDs to handle retries without duplicate confirmations.
 
-```bash
-npm install
-cp .env.example .env     # then fill it in, or ask a teammate for the file (docs/ACCESS.md)
-npm run db:seed          # creates data/arctic-express.db with the demo store and 3 products
-npm run dev              # http://localhost:3000
+## Run locally
+
+Use Node 22.13 or later and npm. Keep credentials in the ignored `.env` file.
+
+```sh
+npm ci
+cp .env.example .env
+npm run db:seed
+npm run dev
 ```
 
-Check it works: http://localhost:3000/api/health answers `{"ok":true,"products":3}`.
+Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://localhost:3000/admin/overview), or the [Daily report](http://localhost:3000/admin/report). Keep this demo on a trusted machine. The merchant pages have no authentication.
 
-```bash
-npm test                 # Vitest
-npm run typecheck        # tsc
-npm run lint             # ESLint (also blocks buyer-facing code from importing costs)
-npm run build            # production build
-npm run db:reset         # delete the local database and seed it again
-```
+| Area | Environment variable names |
+| --- | --- |
+| Seller model | `ANTHROPIC_API_KEY`, `NEGOTIATION_MODEL_PROVIDER`, `NEGOTIATION_MODEL_NAME`, `NEGOTIATION_MODEL_EFFORT`, `NEGOTIATION_MODEL_BASE_URL`, `NEGOTIATION_MODEL_API_KEY` |
+| Keenable | `KEENABLE_API_KEY` (optional), `KEENABLE_API_BASE` (optional) |
+| Optional market extraction model | `MARKET_MODEL_API_KEY`, `MARKET_MODEL_BASE_URL`, `MARKET_MODEL_NAME` |
+| CREEM test mode | `CREEM_TEST_API_KEY` or `CREEM_API_KEY`, plus `CREEM_WEBHOOK_SECRET` |
+| Local overrides | `DATABASE_PATH`, `MCP_URL`, `MCP_AUDIT_PATH`, `BUYER_PRODUCT_ID` |
 
-All three checks must pass before you open a pull request.
+The full walkthrough uses Keenable market research, CREEM checkout, the MCP buyer and the interactive demo store. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29).
 
-## Links
+With those changes present, link the seeded products to your CREEM test store using `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`. For payment confirmations, expose `/api/creem/webhook` through a path-restricted tunnel and register the URL for `checkout.completed` in CREEM test mode. Open the [demo store](http://localhost:3000/store?adapter=http) or run `npm run buyer` in a second terminal for the scripted MCP buyer.
 
-- Notes and market research: https://app.notion.com/p/42bf9555857f808eb7ade1a308aa9ef1
-- Mind map: https://www.figma.com/design/BVK7WMPMtrRlfz2URsMLeA/Untitled?node-id=3-2
-- Hackathon platform: https://iterate.inc/arctic-express-hackathon
-- Creem docs: https://docs.creem.io/
-- Keenable docs: https://docs.keenable.ai/
+**Stack** · Next.js 16 App Router, React, TypeScript, Node.js, SQLite with better-sqlite3, CREEM and Keenable SDKs, Anthropic SDK or an OpenAI-compatible inference provider, MCP TypeScript SDK and Vitest.
+
+## What the demo uses
+
+The live path runs the repricing rule and seller decisions on the server, uses Keenable for market evidence and CREEM test mode for payment. The catalog and its costs are seeded. The buyer follows our own script. The merchant overview shows sample figures until it has matching market or negotiation data. Use the HTTP widget for a live take. The widget mock, where available, is a rehearsal fixture. The daily job runs from **Run now**. [Demo fixtures and limitations](FAKES.md).
+
+Voice agents, auctions, group buying and a full protocol specification are outside this prototype's scope.
+
+We want to define a negotiation protocol for agent purchases that CREEM could plug into its marketplace. Agreed offers and confirmed payments give merchants evidence of what buyers accept and what they actually pay.

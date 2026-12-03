@@ -108,6 +108,19 @@
   font-weight: 600;
 }
 
+.rulesIntro {
+  margin: 0 0 40px;
+  scroll-margin-top: 24px;
+}
+
+.rulesTitle {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+}
+
 .reportLink {
   flex: none;
   color: var(--signal);

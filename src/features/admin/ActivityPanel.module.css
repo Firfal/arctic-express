@@ -1,0 +1,253 @@
+/*
+ * OWNER: issue #37. Negotiations and sales on the merchant's page.
+ * Uses the tokens of PricingTable.module.css (.page): ink on paper, hairlines,
+ * one accent (--signal). The accent means one thing here: an AI agent, or
+ * something happening right now. Sized to be read from the back of a room.
+ */
+.activity {
+  margin-bottom: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.dot,
+.dotOff {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
+}
+
+.dotOff {
+  background: var(--ink-3);
+}
+
+/* Summary line */
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+  margin: 0 0 64px;
+  padding: 24px 0;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.summary dt {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.summary dd {
+  margin: 8px 0 0;
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.summary dd.hot {
+  color: var(--signal);
+}
+
+.summary dd.sub {
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+/* Sections */
+
+.heading {
+  margin: 0 0 16px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.empty {
+  margin: 0 0 56px;
+  padding: 24px 0;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  font-size: 17px;
+}
+
+.more {
+  margin: -40px 0 56px;
+  color: var(--ink-3);
+  font-size: 14px;
+}
+
+.scroll {
+  margin-bottom: 56px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 16px 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table thead th {
+  padding-top: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.table tbody td,
+.table tbody th {
+  border-bottom: 1px solid var(--hairline-soft);
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.table .left,
+.table .product {
+  text-align: left;
+}
+
+.table tr > :first-child {
+  padding-left: 0;
+}
+
+.table tr > :last-child {
+  padding-right: 0;
+}
+
+.table tbody .product {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: normal;
+}
+
+.quantity {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.muted,
+.table tbody td.muted {
+  color: var(--ink-3);
+}
+
+.agreed {
+  font-weight: 600;
+}
+
+/* Buyer kind: plain text labels. The agent takes the accent. */
+
+.agent,
+.human {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.agent {
+  background: var(--signal);
+  color: var(--paper);
+}
+
+.human {
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.buyerLabel {
+  margin-left: 8px;
+}
+
+.channel {
+  margin-left: 8px;
+  color: var(--ink-3);
+  font-size: 14px;
+}
+
+/* Payment */
+
+.paid {
+  font-weight: 600;
+}
+
+.paid::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  vertical-align: 1px;
+}
+
+.pending {
+  color: var(--ink-3);
+}
+
+.pending::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+  vertical-align: 1px;
+}
+
+/* A row that just appeared or changed state. */
+
+.fresh td,
+.fresh th {
+  animation: fresh 6s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes fresh {
+  from {
+    background: var(--signal-wash);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh td,
+  .fresh th {
+    animation: none;
+    background: var(--signal-wash);
+  }
+}
+
+@media (max-width: 900px) {
+  .summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

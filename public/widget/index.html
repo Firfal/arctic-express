@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Negotiation chat</title>
+  <!-- Geist is the typeface of the design. If the request fails (offline demo),
+       the system fallbacks in chat.css apply. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;550;600;650;700&display=swap">
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <section class="chat-window" id="panel" role="dialog" aria-label="Negotiation assistant" hidden>
+    <div class="chat-top">
+      <button class="btn-ghost icon-sm" id="home" title="Welcome" aria-label="Welcome"><i data-icon="house"></i></button>
+      <div class="chat-tabs" role="tablist">
+        <button class="is-on" id="tabChat" role="tab" aria-selected="true"><i data-icon="message-square" data-size="14"></i>Negotiate</button>
+        <button id="tabConnect" role="tab" aria-selected="false"><i data-icon="bot" data-size="14"></i>AI Connect</button>
+      </div>
+      <div class="menu-wrap">
+        <button class="btn-ghost icon-sm" id="menuBtn" title="Chat settings" aria-label="Chat settings" aria-haspopup="menu"><i data-icon="ellipsis"></i></button>
+        <div class="menu" id="menu" role="menu" hidden>
+          <button id="menuNew" role="menuitem"><i data-icon="rotate-ccw" data-size="14"></i>Start a new conversation</button>
+          <button id="minimise" role="menuitem"><i data-icon="minus" data-size="14"></i>Minimise chat</button>
+          <button id="menuConnect" role="menuitem"><i data-icon="bot" data-size="14"></i>Connection information</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Negotiate ===== -->
+    <div class="view" id="viewChat">
+      <div class="agent-row">
+        <div class="agent-monogram" id="brandAvatar"></div>
+        <div class="agent-text">
+          <p class="agent-name"><span id="brandName">Store</span><span class="tag">AI</span><span class="tag" id="mockTag" hidden>mock</span></p>
+          <p class="agent-sub"><i class="dot"></i><span id="brandSub">Online · Negotiation assistant</span></p>
+        </div>
+        <button class="btn-ghost icon-xs only-desktop" id="expand" title="Expand chat" aria-label="Expand chat"><i data-icon="maximize-2" data-size="14"></i></button>
+        <button class="btn-ghost icon-xs" id="closeBtn" title="Minimise chat" aria-label="Minimise chat"><i data-icon="chevron-down"></i></button>
+      </div>
+
+      <div class="thread" id="thread" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h2 class="welcome-title">Let's find your<br>best deal.</h2>
+          <p class="welcome-sub">Find a personalised price with our AI assistant.</p>
+          <div id="welcomeProduct"></div>
+          <p class="welcome-ask">Where would you like to start?</p>
+          <div class="starters" id="quick"></div>
+        </div>
+        <p class="demo-label" id="dayLabel">Today</p>
+      </div>
+
+      <div class="banner" id="banner" hidden>
+        <span id="bannerText"></span>
+        <button id="bannerRetry">Retry</button>
+      </div>
+
+      <div class="chat-footer">
+        <form class="chat-composer" id="composer">
+          <textarea id="input" rows="1" placeholder="Make an offer or ask a question…" aria-label="Your message"></textarea>
+          <div class="composer-foot">
+            <span class="fair"><i data-icon="shield-check" data-size="12"></i>A fair deal. No pressure.</span>
+            <button class="send" id="send" aria-label="Send message"><i data-icon="arrow-up"></i></button>
+          </div>
+        </form>
+        <div class="powered">Payments by <b>Creem</b><span>·</span>Market data by <b>Keenable</b></div>
+      </div>
+    </div>
+
+    <!-- ===== AI Connect ===== -->
+    <div class="view connect" id="viewConnect" hidden></div>
+  </section>
+
+  <button class="chat-launcher" id="launcher" aria-label="Open negotiation chat" hidden>
+    <span class="ico-chat"><i data-icon="message-square" data-size="24"></i></span>
+    <span class="ico-close"><i data-icon="x" data-size="24"></i></span>
+    <span class="badge" id="badge" hidden></span>
+  </button>
+
+  <script type="module" src="chat.js"></script>
+</body>
+</html>

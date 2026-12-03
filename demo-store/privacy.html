@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Joulu &amp; Co.</title>
+<meta name="description" content="Privacy policy of the Joulu &amp; Co. store.">
+<meta property="og:title" content="Privacy · Joulu &amp; Co.">
+<meta property="og:description" content="Privacy policy of the Joulu &amp; Co. store.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/img/scene-tree.jpg">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/hedvig-letters-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="announce caps">Free EU shipping · Delivered before Christmas · Price negotiable</div>
+<header class="top">
+  <nav class="left caps" aria-label="Main navigation"><a href="shop.html">Shop</a><a href="santa-suit.html">The Suit</a><a href="santa-suit.html#sizes">Size guide</a></nav>
+  <a class="wordmark" href="index.html" aria-label="Joulu &amp; Co., home">Joulu &amp; Co.</a>
+  <a class="right caps" href="cart.html">Cart (<span data-cart-count>0</span>)</a>
+</header>
+
+<main id="content">
+<article class="page">
+<h1>Privacy</h1>
+<p class="intro">What we do with your data, and what we don't.</p>
+<h2>Data controller</h2>
+<p><span class="tbc">[to fill in: company name, legal form, registered address, company number]</span>. Contact: <span class="tbc">[to fill in: contact email address]</span>.</p>
+<h2>Data we collect</h2>
+<table><tr><th>Data</th><th>Why</th><th>How long</th></tr>
+<tr><td>Name, address, email, phone</td><td>Preparing, shipping and tracking your order (performance of the contract)</td><td>For the relationship, then 3 years</td></tr>
+<tr><td>Invoices</td><td>Accounting obligation</td><td>10 years</td></tr>
+<tr><td>Messages you send us</td><td>Replying to you</td><td>3 years</td></tr></table>
+<p>Your cart is kept in your browser, on your device; it is not sent to a server until you order.</p>
+<h2>Cookies</h2>
+<p>This site sets no advertising or analytics cookies. Fonts are hosted on the site: no third-party service is called when pages load.</p>
+<p><span class="tbc">[to fill in: update if an analytics tool, an ad pixel or a payment module is added]</span></p>
+<h2>Recipients</h2>
+<p>Your data is shared only with the providers needed for your order: payment, shipping, email. <span class="tbc">[to fill in: list of providers and countries]</span>.</p>
+<h2>Your rights</h2>
+<p>You can ask to access, correct or delete your data, to restrict its processing or to receive it in a portable format, and you can object to its use, by writing to <span class="tbc">[to fill in: contact email address]</span>.</p>
+<p>If you are not satisfied with the answer, you can complain to your national data protection authority.</p>
+</article>
+</main>
+
+<footer class="foot caps">
+  <div class="in">
+    <span>Joulu &amp; Co.</span>
+    <nav aria-label="Information"><a href="shipping-returns.html">Shipping &amp; returns</a><a href="terms.html">Terms of sale</a><a href="legal-notice.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a></nav>
+  </div>
+</footer>
+<script src="assets/catalogue.js"></script>
+<script src="assets/site.js"></script>
+<script>
+/* Negotiation (issue #6): the chat bubble, installed like Crisp. */
+(function () {
+  var q = new URLSearchParams(location.search).get('platform');
+  try { if (q) sessionStorage.setItem('jc.platform', q); else q = sessionStorage.getItem('jc.platform'); } catch (e) {}
+  var base = (q || 'http://localhost:3000').replace(/\/$/, '');
+  window.NegotiationChatConfig = {
+    websiteId: 'store_demo',
+    apiUrl: base + '/api',
+    adapter: 'auto',
+    product: { id: 'prod_demo_down_parka', name: 'Deluxe Velvet Santa Claus Suit', priceCents: 12000, currency: 'EUR',
+               image: new URL('assets/img/santa-tree-800.jpg', location.href).href },
+    brand: { name: 'Joulu & Co.', color: '#f1e9da', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
+    starters: ['I’ll take two suits if you cut me a deal.', 'I saw it cheaper somewhere else.', 'What’s your best price?']
+  };
+  var s = document.createElement('script');
+  s.src = base + '/widget/widget.js';
+  s.async = true;
+  document.body.appendChild(s);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-negotiate]') && window.NegotiationChat) { e.preventDefault(); window.NegotiationChat.open(); }
+  });
+})();
+</script>
+</body>
+</html>

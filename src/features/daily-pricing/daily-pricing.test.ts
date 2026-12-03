@@ -10,7 +10,7 @@ import { decidePrice, FLOOR_HELD_PHRASE, medianCents, NO_MARKET_DATA_PHRASE } fr
 
 const BASE_LAYER = "prod_demo_base_layer"; // list 8900, floor 5300
 const BOOTS = "prod_demo_winter_boots"; // list 15900, floor 10500
-const PARKA = "prod_demo_down_parka"; // list 34900, floor 22000
+const PARKA = "prod_demo_down_parka"; // list 12000, floor 7900
 
 const DAY_1 = "2026-12-03T08:00:00.000Z";
 const DAY_2 = "2026-12-04T08:00:00.000Z";
@@ -140,13 +140,13 @@ describe("the rule (pure)", () => {
 
 describe("runPricing", () => {
   it("moves prices toward the market and records old price, new price, reason and sources", async () => {
-    const market = fakeMarket({ [BASE_LAYER]: [8450, 8390, 8620], [BOOTS]: [16500, 16900, 16200], [PARKA]: [34900] });
+    const market = fakeMarket({ [BASE_LAYER]: [8450, 8390, 8620], [BOOTS]: [16500, 16900, 16200], [PARKA]: [12000] });
     const report = await runPricing({ db, market, now: () => DAY_1 });
 
     expect(market.calls.sort()).toEqual(DEMO_PRODUCTS.map((p) => p.id).sort());
     expect(price(BASE_LAYER)).toBe(8500);
     expect(price(BOOTS)).toBe(16500);
-    expect(price(PARKA)).toBe(34900);
+    expect(price(PARKA)).toBe(12000);
 
     expect(report.status).toBe("completed");
     expect(report.changes.map((c) => c.productId).sort()).toEqual([BASE_LAYER, BOOTS].sort());
@@ -246,7 +246,7 @@ describe("runPricing", () => {
   it("caps the movement of one day", async () => {
     await runPricing({ db, market: fakeMarket({ [BASE_LAYER]: [6000], [PARKA]: [60000] }), now: () => DAY_1 });
     expect(price(BASE_LAYER)).toBe(8100);
-    expect(price(PARKA)).toBe(38300); // 34900 + 3490 = 38390 -> €383
+    expect(price(PARKA)).toBe(13200); // 12000 + 1200 = 13200 -> €132
   });
 
   it("changes nothing the second time when run twice in a row", async () => {
