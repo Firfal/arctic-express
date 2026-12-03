@@ -231,7 +231,7 @@ function syncPayment() {
     card.className = 'paid-card';
     const seal = el('div', 'seal');
     seal.append(icon('check-check', 20));
-    card.append(seal, el('h3', null, 'Payment successful.'), el('p', 'line', 'Your negotiated price is confirmed.'));
+    card.append(seal, el('h3', null, 'Payment successful.'), el('p', 'line', state.payment.receipt || 'Your negotiated price is confirmed.'));
     if (c.priceCents != null) card.append(el('p', 'amount', money(c.priceCents, c.currency)));
     card.append(
       el('p', 'small', `${name}${qty > 1 ? ` · Qty ${qty}` : ''}`),
@@ -348,7 +348,7 @@ function applyEvent(ev) {
       syncPayment();
       break;
     case 'payment':
-      state.payment = { status: ev.status, paidAt: ev.paidAt };
+      state.payment = { status: ev.status, paidAt: ev.paidAt, receipt: ev.receipt };
       syncPayment();
       break;
     case 'error':

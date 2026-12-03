@@ -7,7 +7,7 @@ Hackathon: NS27 Arctic Express, main track Creem × Keenable. Same script for th
 ## Before going on stage
 
 - `DEMO_MODE` on, cache warm: every LLM and API response of this script recorded once, replayable if the wifi drops.
-- Seeded store: **Joulu & Co.** (`demo-store/`, served on port 8791, chat bubble from the app). Hero product: the **deluxe velvet Santa Claus suit, 10-piece set** (`prod_demo_down_parka`, list €120, floor €79, deluxe competitors at about €190 to €340 on Keenable). Floor, costs and margin already set.
+- Seeded store: **Joulu & Co.** (open `/store/santa-suit.html` on the app). Hero product: the **deluxe velvet Santa Claus suit, 10-piece set** (`prod_demo_down_parka`, list €120, floor €79, deluxe competitors at about €190 to €340 on Keenable). Floor, costs and margin already set.
 - Seeded history for the report (past days, past negotiations).
 - Tabs open, in order: (1) store page with the widget + buyer agent view, (2) Creem checkout (opens from the chat), (3) admin dashboard, (4) daily report.
 - Creem test card ready: `4111 1111 1111 1111`, any future date, any CVC.
