@@ -23,6 +23,9 @@ export function openDb(path: string): Db {
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
+  // Makes BEFORE DELETE triggers fire for the row that INSERT OR REPLACE removes,
+  // so a REPLACE cannot swap a final deal. Per connection, like foreign_keys.
+  db.pragma("recursive_triggers = ON");
   migrate(db);
   return db;
 }

@@ -1,14 +1,20 @@
 /**
  * OWNER: issue #5. POST /api/negotiations/[negotiationId]/messages
  * PostMessageRequest -> PostMessageResponse (src/lib/contract.ts).
- * Thin route: call `postBuyerMessage` from @/features/negotiation.
  */
-import { notImplemented } from "@/lib/http";
+import type { PostMessageRequest, PostMessageResponse } from "@/lib/contract";
+import { errorResponse, postBuyerMessage, readJsonBody } from "@/features/negotiation";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ negotiationId: string }> },
 ): Promise<Response> {
-  await params;
-  return notImplemented(5, "Answering a buyer message");
+  try {
+    const { negotiationId } = await params;
+    const input = (await readJsonBody(request)) as PostMessageRequest;
+    const body: PostMessageResponse = { view: await postBuyerMessage(negotiationId, input) };
+    return Response.json(body);
+  } catch (error) {
+    return errorResponse(error);
+  }
 }

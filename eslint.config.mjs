@@ -26,11 +26,34 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
-              group: ["**/lib/pricing/floor", "**/lib/pricing/rules", "**/lib/admin-contract"],
+              group: [
+                "**/lib/pricing/floor",
+                "**/lib/pricing/rules",
+                "**/lib/admin-contract",
+                "**/lib/db/seed", // DEMO_PRODUCTS holds every demo cost
+                "**/features/admin", // returns floorCents
+                "**/features/admin/**",
+              ],
+              message:
+                "Buyer-facing code never reads costs or the floor. Use judgeOffer from @/lib/pricing/guard (accepted/refused only).",
+            },
+            {
+              // Sibling shortcut from another feature folder: "../admin", "../admin/money".
+              regex: "(^|/)\\.\\./admin(/|$)",
               message:
                 "Buyer-facing code never reads costs or the floor. Use judgeOffer from @/lib/pricing/guard (accepted/refused only).",
             },
           ],
+        },
+      ],
+      // no-restricted-imports does not see import("…") or require("…"): same list here.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(ImportExpression > Literal, CallExpression[callee.name='require'] > Literal)[value=/lib\\/pricing\\/(floor|rules)|lib\\/admin-contract|lib\\/db\\/seed|features\\/admin|\\.\\.\\/admin(\\/|$)/]",
+          message:
+            "Buyer-facing code never reads costs or the floor, not through a dynamic import either. Use judgeOffer from @/lib/pricing/guard.",
         },
       ],
     },

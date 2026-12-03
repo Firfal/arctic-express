@@ -30,7 +30,7 @@ Rules that keep four people out of each other's way:
 - **Import a feature only through its `index.ts`** (`@/features/checkout`, never a file inside it). The exported functions already exist as stubs with their final signature, so your code typechecks before the other person has finished. Until then they throw `NotImplementedError`.
 - **Routes stay thin**: parse, call the feature function, answer. The logic lives in `src/features/<yours>/`.
 - **Your tests go in your folder**, next to the code: `src/features/<yours>/*.test.ts`. `tests/` at the root belongs to the foundation.
-- **Shared files** are `package.json`, `package-lock.json`, `.env.example`, `src/lib/**`, `AGENTS.md`, `README.md`. Adding a dependency touches the first two: run `npm install <package>` and commit only that change. If the lockfile conflicts on rebase, take `main`'s version of both files and run your `npm install <package>` again. Never resolve a lockfile by hand.
+- **Shared files** are `package.json`, `package-lock.json`, `next.config.ts`, `.env.example`, `src/lib/**`, `AGENTS.md`, `README.md`. The SDKs are already installed (see "SDKs" below), so you should not need to touch `package.json`. If you do need another package: run `npm install <package>` and commit only that change. If the lockfile conflicts on rebase, take `main`'s version of both files and run your `npm install <package>` again. Never resolve a lockfile by hand.
 - **Changing the contract or the schema**: comment on the issue of whoever is affected, then a small pull request of its own. For the schema, append a new entry to `MIGRATIONS` in `src/lib/db/migrations.ts`. Never edit an entry that is already merged.
 
 ## The floor: who knows what
@@ -39,16 +39,22 @@ Floor = production cost + shipping cost + minimum margin, per unit, in cents.
 
 - The numbers are in the `pricing_rules` table. Only `src/lib/pricing/rules.ts` queries it.
 - Buyer-facing code (negotiation, widget, MCP, checkout, the store page) calls `judgeOffer({ productId, unitPriceCents })` from `@/lib/pricing/guard` and gets `"accepted"` or `"refused"`. There is no function that hands it a number. ESLint fails the build if one of those folders imports `pricing/floor`, `pricing/rules` or `admin-contract`.
-- `judgeOffer` fails closed: unknown product, no rules, a price that is not a positive integer are all refused.
+- `judgeOffer` fails closed: a product id that is not a string, an unknown product, no rules, a price that is not a whole number of cents, or a price under 100 cents (what Creem and the `deals` table accept) are all refused. It never throws.
 - The model's tools return `{ status: "accepted" | "refused" }` and nothing else. A test fails if a tool description mentions floor, minimum, margin or cost.
 - The database is the last line of defence, whatever the code above it does:
   - a deal under the floor cannot be inserted (error text: `price refused`, no number);
-  - the price and quantity of a deal cannot be changed afterwards;
+  - a deal is final: its price and quantity cannot be updated, and it cannot be deleted or swapped with `INSERT OR REPLACE`;
   - a list price cannot be updated to a value under the floor (this is what holds the daily job to the same floor);
-  - one deal per negotiation; a competitor price must have a source URL; a checkout URL can only sit on a `checkout_link` message written with the `system` role.
+  - pricing rules whose floor is above the current list price are refused, so the public price is never one that `judgeOffer` refuses. To move both, use `saveRulesAndListPrice`;
+  - a product that has pricing rules or a negotiation cannot be deleted or replaced, so its floor cannot disappear;
+  - every money and quantity column only stores whole numbers (`'abc'` or `59.5` are refused);
+  - one deal per negotiation; a competitor price must have an `http(s)://` source URL; a checkout URL must be `https://` and can only sit on a `checkout_link` message written with the `system` role.
+- Two of these guards depend on settings that `openDb` applies to every connection (`foreign_keys` and `recursive_triggers`). Always go through `getDb()` or `openDb()`; never open the file with your own `new Database(...)`.
 - Do not write `SELECT … FROM pricing_rules` outside `src/lib/pricing/`. Nothing mechanical stops you; the rule does.
 
-The admin dashboard (#4) and the daily job (#3) do see the numbers: they use `getPricingRules`, `savePricingRules`, `computeFloorCents` and `clampToFloor`.
+The admin dashboard (#4) and the daily job (#3) do see the numbers: they use `getPricingRules`, `saveRulesAndListPrice` (rules and list price together, all or nothing), `savePricingRules` (rules only, refused if the floor would pass the list price), `computeFloorCents` and `clampToFloor`.
+
+ESLint also blocks buyer-facing folders from importing `@/lib/db/seed` (it holds the demo costs) and `@/features/admin` (it returns the floor), and from reaching any of these through `import("…")` or `require("…")`.
 
 ## Data
 
@@ -87,6 +93,31 @@ Every error is `{ "error": { "code", "message", "issue?" } }` (`ApiError`). A ro
 | `POST /api/creem/webhook` | #8 | raw body, `creem-signature` header | `CreemWebhookResponse` |
 
 In a route with a dynamic segment, `params` is a promise in this version of Next.js: `const { negotiationId } = await params`.
+
+## CORS (the widget on another site)
+
+Decision: **the foundation (#11) owns CORS, in one place, `next.config.ts` (`headers()`)**. Nobody writes CORS headers or an `OPTIONS` handler in a route.
+
+- Open to every origin (`Access-Control-Allow-Origin: *`, methods `GET, POST, OPTIONS`, header `Content-Type`): `/api/negotiations`, `/api/negotiations/*` and `/api/products`. These are the routes the widget calls from the store's own domain.
+- Why `*` is safe here: these routes carry no cookie and no credential, and they only ever return what a buyer may see. The negotiation id in the URL is what gives access to a conversation. So: #5 must keep these routes free of cookies and of anything secret, and #6 must call them without `credentials: "include"`.
+- Not open: `/api/admin/*`, `/api/pricing/*`, `/api/onboarding`, `/api/market-briefs/*`, `/api/creem/webhook`. A page on another site cannot read them.
+- `/api/mcp` is not open yet: our demo buyer agent connects from a server, where CORS does not apply. If #7 needs it for WebMCP or a browser MCP client, ask on #11 for one more line in `next.config.ts` (it must also allow and expose the `Mcp-Session-Id` header).
+- The preflight (`OPTIONS`) is answered by Next.js itself with these headers; checked on the stub routes.
+- `public/widget/widget.js` is a plain script tag and needs no CORS. It must build its API URL from its own `src` (our host), not from the page it is embedded in.
+
+## SDKs
+
+Installed in this pull request so that no feature owner has to touch `package.json`:
+
+| Package | Version | For |
+|---|---|---|
+| `@anthropic-ai/sdk` | 1.16.0 | #5, the seller agent |
+| `@modelcontextprotocol/sdk` | 1.32.2 | #7, the MCP server and our buyer agent |
+| `zod` | 4.6.7 | #7 (peer dependency of the MCP SDK); free to use for request validation elsewhere |
+| `creem` | 2.3.0 | #8, Creem's official TypeScript SDK (server only: the key stays on the backend) |
+| `keenable` | 0.5.0 | #2, Keenable's official TypeScript SDK; works keyless, reads `KEENABLE_API_KEY` if set |
+
+Check the SDK's own docs for the version installed rather than relying on memory: https://docs.creem.io/code/sdks/typescript.md, https://docs.keenable.ai/sdks.md. `npm audit` reports 2 moderate findings in `@stablelib/ed25519`, pulled in by `creem` through `standardwebhooks`; there is no fixed release to move to yet.
 
 ## The negotiation, end to end
 

@@ -1,10 +1,16 @@
 /**
  * OWNER: issue #5. POST /api/negotiations
  * StartNegotiationRequest -> StartNegotiationResponse (src/lib/contract.ts).
- * Thin route: call `startNegotiation` from @/features/negotiation.
  */
-import { notImplemented } from "@/lib/http";
+import type { StartNegotiationRequest, StartNegotiationResponse } from "@/lib/contract";
+import { errorResponse, readJsonBody, startNegotiation } from "@/features/negotiation";
 
-export async function POST(): Promise<Response> {
-  return notImplemented(5, "Starting a negotiation");
+export async function POST(request: Request): Promise<Response> {
+  try {
+    const input = (await readJsonBody(request)) as StartNegotiationRequest;
+    const body: StartNegotiationResponse = { view: await startNegotiation(input) };
+    return Response.json(body, { status: 201 });
+  } catch (error) {
+    return errorResponse(error);
+  }
 }

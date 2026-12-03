@@ -15,7 +15,8 @@ import { judgePrice } from "./floor";
 import { getPricingRules } from "./rules";
 
 export interface Offer {
-  productId: string;
+  /** Untrusted too: anything that is not a string is refused. */
+  productId: unknown;
   /** Price per unit, integer cents. Comes from the model or the buyer: untrusted. */
   unitPriceCents: unknown;
 }
@@ -25,5 +26,6 @@ export interface Offer {
  * missing rules or a malformed price are refused.
  */
 export function judgeOffer(offer: Offer, db: Db = getDb()): PriceVerdict {
+  if (typeof offer.productId !== "string") return "refused";
   return judgePrice(getPricingRules(offer.productId, db), offer.unitPriceCents);
 }
