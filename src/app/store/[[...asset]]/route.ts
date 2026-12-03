@@ -10,7 +10,7 @@ const SANTA = {
   slug: "santa-suit",
   productId: "prod_demo_down_parka",
   brand: "Joulu & Co.",
-  color: "#b3121f",
+  color: "#f1e9da",
   locale: "en-IE",
   duoMultiplier: 1.7,
 };
