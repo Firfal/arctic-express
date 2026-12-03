@@ -1,9 +1,10 @@
 /**
  * OWNER: issue #6 (chat widget on the demo store page).
  *
- * The demo store: an ordinary product page that knows nothing about
- * negotiation. The only integration is <ChatWidget />, which loads the same
- * embeddable widget a third-party store would install with a script tag.
+ * A minimal demo page for the widget, not a store: one product read from the
+ * catalog, standing in for a merchant's existing website. The only integration
+ * is <ChatWidget />, which loads the same embeddable widget any site installs
+ * with a script tag.
  *
  *   /store                     first product of the catalog
  *   /store?product=prod_…      another product
@@ -16,8 +17,7 @@ import { getDb } from "@/lib/db";
 import { listProducts } from "@/lib/db/products";
 import { BuyerAgentConsole } from "@/features/widget/BuyerAgentConsole";
 import { ChatWidget } from "@/features/widget/ChatWidget";
-import { Icon } from "./icons";
-import { StoreActions } from "./StoreActions";
+import { TalkPrice } from "./TalkPrice";
 import styles from "./store.module.css";
 
 // List prices change with the daily pricing job: always read them fresh.
@@ -65,91 +65,49 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
 
   return (
     <div className={styles.page}>
-      {/* The store's typeface, as in the widget. React hoists this into <head>; the root layout is shared, so it is loaded here. */}
+      {/* The typeface of the widget. React hoists this into <head>; the root layout is shared, so it is loaded here. */}
       {/* eslint-disable-next-line @next/next/no-page-custom-font */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;450;500;550;600;650;700&display=swap" precedence="default" />
-      <div className={styles.announce}>
-        Considered essentials. Made for the everyday. <span>|</span> Complimentary shipping over €100
-        <Icon name="arrow-right" size={12} />
-      </div>
       <header className={styles.header}>
-        <nav className={styles.nav} aria-label="Store collections">
-          <span className={styles.navOn}>Base layers</span>
-          <span>Footwear</span>
-          <span>Outerwear</span>
-        </nav>
         <a href="/store" className={styles.wordmark}>
           {storeName}
         </a>
-        <div className={styles.tools}>
-          <Icon name="search" />
-          <Icon name="heart" />
-          <Icon name="shopping-bag" />
-        </div>
+        <span className={styles.tag}>Widget demo page</span>
       </header>
 
       <main className={styles.layout} data-product-id={product.id}>
-        <div className={styles.crumbs}>
-          <span>Shop</span>
-          <span>/</span>
-          <span>Winter collection</span>
-          <span>/</span>
-          <b>{product.name}</b>
+        <div className={styles.photo}>
+          {product.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={product.imageUrl} alt={product.name} />
+          ) : (
+            <ProductArt seed={index} />
+          )}
         </div>
-        <div className={styles.grid}>
-          <div className={styles.photo}>
-            {product.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={product.imageUrl} alt={product.name} />
-            ) : (
-              <ProductArt seed={index} />
-            )}
-            <span className={styles.collection}>THE EVERYDAY COLLECTION</span>
-            <span className={styles.count}>01 / 01</span>
-          </div>
-          <div className={styles.details}>
-            <p className={styles.eyebrow}>SOFT BY NATURE. TIMELESS BY DESIGN.</p>
-            <h1>{product.name}</h1>
-            <p className={styles.price}>{eur(product.listPriceCents)}</p>
-            <p className={styles.vat}>Including taxes</p>
-            <p className={styles.desc}>{product.description}</p>
-            <StoreActions />
-            <div className={styles.facts}>
-              <span>
-                <Icon name="truck" />
-                Free shipping over €100
-              </span>
-              <span>
-                <Icon name="rotate-ccw" />
-                30-day returns
-              </span>
-              <span>
-                <Icon name="leaf" />
-                Made to last
-              </span>
+        <div className={styles.details}>
+          <h1>{product.name}</h1>
+          <p className={styles.price}>{eur(product.listPriceCents)}</p>
+          <p className={styles.desc}>{product.description}</p>
+          <TalkPrice />
+          <p className={styles.note}>
+            This page stands in for a merchant&apos;s existing website. Its only integration is the widget script: the price is negotiable in the chat, by a person or
+            by their own AI agent.
+          </p>
+          {products.length > 1 && (
+            <div className={styles.others}>
+              <span>Other products</span>
+              {products.map((p) =>
+                p.id === product.id ? null : (
+                  // A full page load on purpose: the widget reads the product once, like on a real site.
+                  <a key={p.id} href={`/store?product=${encodeURIComponent(p.id)}`}>
+                    {p.name} <b>{eur(p.listPriceCents)}</b>
+                  </a>
+                ),
+              )}
             </div>
-            <p className={styles.note}>The price is negotiable: talk to our assistant in the chat, or send your own AI agent.</p>
-          </div>
+          )}
         </div>
       </main>
-
-      {products.length > 1 && (
-        <section className={styles.more}>
-          <h2>More from {storeName}</h2>
-          <div className={styles.cards}>
-            {products.map((p, i) =>
-              p.id === product.id ? null : (
-                // A full page load on purpose: the widget reads the product once, like on a real store.
-                <a key={p.id} href={`/store?product=${encodeURIComponent(p.id)}`} className={styles.card}>
-                  <ProductArt seed={i} />
-                  <span>{p.name}</span>
-                  <b>{eur(p.listPriceCents)}</b>
-                </a>
-              ),
-            )}
-          </div>
-        </section>
-      )}
 
       <BuyerAgentConsole productName={product.name} listPriceCents={product.listPriceCents} />
       <ChatWidget productId={product.id} product={product} websiteId={product.storeId} brandName={storeName} />

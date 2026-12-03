@@ -185,6 +185,7 @@
           open: cfg.open,
           side: side,
           agentDemo: !!cfg.agentDemo,
+          starters: cfg.starters || null,
           mobile: mobileQuery.matches
         }
       });

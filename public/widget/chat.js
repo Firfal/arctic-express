@@ -149,7 +149,7 @@ function fillOffer(card, o) {
       : accepted ? 'Agreed. This price is yours.'
         : o.status === 'refused' ? 'This offer was declined.'
           : o.status === 'expired' ? 'This offer has expired.'
-            : 'A little something, just for you.'));
+            : 'Your personalised offer.'));
   if (accepted) head.append(el('span', 'offer-badge good', 'Accepted'));
   else if (list > o.priceCents) head.append(el('span', 'offer-badge', `−${Math.round(((list - o.priceCents) / list) * 100)}%`));
   card.append(head);
@@ -231,12 +231,12 @@ function syncPayment() {
     card.className = 'paid-card';
     const seal = el('div', 'seal');
     seal.append(icon('check-check', 20));
-    card.append(seal, el('h3', null, 'Payment successful.'), el('p', 'line', 'Good taste. Even better price.'));
+    card.append(seal, el('h3', null, 'Payment successful.'), el('p', 'line', 'Your negotiated price is confirmed.'));
     if (c.priceCents != null) card.append(el('p', 'amount', money(c.priceCents, c.currency)));
     card.append(
       el('p', 'small', `${name}${qty > 1 ? ` · Qty ${qty}` : ''}`),
       el('p', 'small', mock ? 'Mock checkout · simulated payment' : 'Payment confirmed by Creem'),
-      el('p', 'thanks', `Thank you for shopping with ${state.brand}.`)
+      el('p', 'thanks', `Thank you for your order with ${state.brand}.`)
     );
     const again = el('button', 'btn outline wide', 'Start a new conversation');
     again.onclick = newConversation;
@@ -483,7 +483,9 @@ function newConversation() {
 function renderStarters() {
   const box = $('quick');
   box.replaceChildren();
-  ['Can I get a better price?', 'Compare competitor prices.', 'Do you offer volume discounts?'].forEach((text) => {
+  // Merchant-configurable: `starters` in the widget config replaces these.
+  const custom = Array.isArray(state.cfg.starters) ? state.cfg.starters.filter((t) => typeof t === 'string' && t.trim()).slice(0, 4) : [];
+  (custom.length ? custom : ['Can I get a better price?', 'Compare competitor prices.', 'Do you offer volume discounts?']).forEach((text) => {
     const b = el('button', 'starter', text);
     b.type = 'button';
     b.append(icon('arrow-right', 12));

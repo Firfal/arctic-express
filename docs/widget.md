@@ -13,12 +13,12 @@ public/widget/mock-checkout.html   stands in for Creem while on the mock
 public/widget/demo/                a third-party store page with no backend (mock only)
 src/features/widget/ChatWidget.tsx        mounts the widget in a React page
 src/features/widget/BuyerAgentConsole.tsx scripted buyer agent for the demo (FAKES.md)
-src/app/store/page.tsx             the demo store, reads the catalog from SQLite
+src/app/store/page.tsx             minimal demo page for the widget (one product from SQLite); not a store
 ```
 
 ## Design
 
-The look comes from the team's Lovable prototype (tokens, sizes, card shapes, copy tone), rewritten as plain CSS in `chat.css` and `src/app/store/store.module.css`. None of the prototype's mock state or its React/Tailwind/shadcn stack is used. Icons are Lucide paths inlined in `public/widget/icons.js` and `src/app/store/icons.tsx`. The prototype's product photo was not in the export, so the store shows `imageUrl` from the catalog, or a drawn placeholder.
+The look comes from the team's Lovable prototype (tokens, sizes, card shapes, copy tone), rewritten as plain CSS in `chat.css`. None of the prototype's mock state or its React/Tailwind/shadcn stack is used. Icons are Lucide paths inlined in `public/widget/icons.js`. The prototype's fashion-store page, branding and copy are not used: the widget takes its name, colour, logo, tagline and starters from the merchant's config, and `/store` is only a test page.
 
 ## Run it
 
@@ -55,6 +55,7 @@ or in one tag: `<script src="https://our-host/widget/widget.js" data-product-id=
 | `negotiationId` | none | Attach to an existing negotiation instead of opening one. |
 | `buyerLabel` | none | Sent as `buyerLabel` when the negotiation starts. |
 | `sessionId` | generated | Kept in the store page's `localStorage`. The negotiation id is saved per session and product, so a reload resumes the conversation. |
+| `starters` | three defaults | Up to four strings shown as quick-start questions on the welcome screen. |
 | `webmcp` | `true` | `false` skips WebMCP tool registration. |
 | `agentDemo` | `false` | `true` adds a "Preview agent negotiation" button to AI Connect; it emits an `agent_demo` event for the page to run its own buyer agent (the demo store does). |
 

@@ -12,7 +12,7 @@ Add a row every time you fake something.
 | Checkout and "paid", on the mock adapter only | `public/widget/mock-checkout.html`, a page with a "simulate payment" button | Creem checkout and webhook (#8): the widget reads the `checkout_link` message and the paid deal |
 | Buyer agent on the store page | `src/features/widget/BuyerAgentConsole.tsx`: fixed lines and simple bidding, driving the widget's real agent API (`window.NegotiationChat`) | Our buyer agent over MCP (#7), or a third-party agent over WebMCP |
 | Seller's answer "streaming" on the real adapter | The API answers whole; `adapters/http.js` reveals the text word by word | Stream `POST …/messages` (see `docs/widget.md`) |
-| Store page details | Star rating, stock, nav links and product illustrations in `src/app/store/page.tsx` are decoration | Real catalog fields |
+| Store page details | The product illustration in `src/app/store/page.tsx` is drawn when the catalog has no image; the page is a test page for the widget, not a store | Real catalog fields |
 
 ## Probably faked (to confirm when built)
 
