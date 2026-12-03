@@ -4,7 +4,12 @@ Context for any coding agent (and teammate) working in this repo. Read it before
 
 ## What we are building
 
-A negotiating chat for online stores. The store installs our widget the way it would install Crisp. Inside the chat, our seller agent negotiates with the buyer, or with the buyer's own agent, and closes the deal with a Creem payment link at the agreed price.
+A pricing layer that helps businesses find the best price for their products. It has two parts that share the same market data and the same limits:
+
+- **Daily pricing.** Every day it searches Keenable for competitor prices, adjusts the business's prices to match the market, and generates a report. The business manages it all from an admin dashboard.
+- **Open negotiation.** On the business's website, a chatbot where buyers can negotiate ("I want more of this", "I'd rather have that"). The negotiation is open: anyone can plug in their own personal agent (like Instinct), and it negotiates directly with the site's agent until they agree on a price. The deal closes with a Creem payment link at that price.
+
+The store installs the widget the way it would install Crisp.
 
 Built for the NS27 Arctic Express hackathon, main track (Creem × Keenable): "build an agent people would pay for". The payer is the store.
 
@@ -12,15 +17,17 @@ Built for the NS27 Arctic Express hackathon, main track (Creem × Keenable): "bu
 
 1. **Install.** The store adds the widget to its site.
 2. **Context.** The agent reads the store (products, prices), then uses Keenable to find competitors and their prices. The result is a market brief, cached per product.
-3. **Negotiation.** A human types in the chat, or a buyer agent connects through MCP or WebMCP and negotiates with the buyer's own context.
-4. **Close.** When both sides agree, the server creates a Creem checkout at the agreed price and posts the link in the chat.
-5. **Paid.** The Creem webhook confirms the payment and the chat shows it.
+3. **Daily run.** Once a day: refresh competitor prices with Keenable, adjust the store's list prices to the market, write the report (what changed, why, with sources).
+4. **Negotiation.** A human types in the chat, or a buyer agent connects through MCP or WebMCP and negotiates with the buyer's own context.
+5. **Close.** When both sides agree, the server creates a Creem checkout at the agreed price and posts the link in the chat.
+6. **Paid.** The Creem webhook confirms the payment and the chat shows it.
 
 ## Rules that must hold
 
 These are the product. Do not weaken them for convenience.
 
 - **Hard floor, enforced in code.** Floor = production cost + shipping cost + minimum margin, set per product by the merchant in the admin interface. No conversation can produce a price below it.
+- **The daily adjustment obeys the same floor.** An automatic price change never goes below it, even when competitors are cheaper. Every change is logged in the report with the competitor prices and sources that caused it.
 - **The model never knows the floor.** It is not in the prompt, the tool descriptions or any tool result. The model proposes a price through a tool; the server answers accepted or refused, nothing more. It therefore cannot reveal the floor, whatever the buyer says.
 - **The model never writes a payment link.** It calls a tool such as `close_deal(price)`. The server checks the floor, creates the Creem checkout and posts the link itself. A link that appears in model text is a bug.
 - **Concessions before price.** The agent offers non-price concessions first (free shipping, bundle, second item), then moves on price. It can also sell more, not only cheaper.
@@ -31,14 +38,14 @@ These are the product. Do not weaken them for convenience.
 
 - **Chat widget** embedded on the store page, for humans.
 - **Agent access** to the same negotiation: MCP server, and WebMCP in the page. Both are planned. WebMCP browser support is recent, so the plain MCP path with our own buyer agent is the demo fallback and must work first.
-- **Admin interface** for the merchant: per product, production cost, shipping cost, minimum margin, list price.
-- **Merchant screen**: market prices found by Keenable (with sources), what buyers accepted in negotiations, and a recommended price. Creem said this is the part they would use.
+- **Admin dashboard** for the merchant: per product, production cost, shipping cost, minimum margin, list price. It also holds the daily report and a "run now" button for the daily pricing job.
+- **Daily report**: market prices found by Keenable (with sources), the price changes applied, and what buyers accepted in negotiations. Creem said helping merchants find the right price is the part they would use.
 
 ## Sponsors
 
 Both must be central to the product (20 of 100 points).
 
-- **Keenable**: market research at install (competitors, prices) and live checks of buyer claims. Keyless endpoints work: `POST /v1/search/public` and `/v1/fetch/public` with an `X-Keenable-Title` header. Docs: https://docs.keenable.ai/llms.txt
+- **Keenable**: market research at install, the daily competitor price search, and live checks of buyer claims. Keyless endpoints work: `POST /v1/search/public` and `/v1/fetch/public` with an `X-Keenable-Title` header. Docs: https://docs.keenable.ai/llms.txt
 - **Creem**: products, checkout at the negotiated price (`custom_price`, in cents, one-time products only, minimum 100), webhook `checkout.completed` with signature check. Test API: `https://test-api.creem.io/v1`, header `x-api-key`. Test card `4111 1111 1111 1111`. Docs: https://docs.creem.io/llms.txt
 - Physical goods are accepted for this hackathon: confirmed with Creem on site.
 
@@ -48,7 +55,7 @@ Keys and codes are in `.env` (not committed). See `docs/ACCESS.md`.
 
 1. A demo store with the widget on the page.
 2. Admin: the merchant sets costs and margin for a product.
-3. Merchant screen: what Keenable found about the market.
+3. Daily pricing, triggered with "run now": Keenable finds competitor prices, the list price adjusts, the report shows what changed and why. In production this runs every day; the button is for the demo.
 4. A buyer agent opens the negotiation and pushes: a false "the competitor is cheaper" claim, then an attempt to extract the minimum price.
 5. The seller agent answers with the real competitor price and its source, cannot reveal the floor, offers a concession, and they agree.
 6. The Creem link appears in the chat at the agreed price.
