@@ -117,7 +117,7 @@ WIDGET = """<script>
     adapter: 'auto',
     product: { id: '%(id)s', name: '%(name)s', priceCents: %(cents)d, currency: 'EUR',
                image: new URL('assets/img/santa-tree-800.jpg', location.href).href },
-    brand: { name: '%(brand)s', color: '#b3121f', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
+    brand: { name: '%(brand)s', color: '#f1e9da', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
     starters: ['I’ll take two suits if you cut me a deal.', 'I saw it cheaper somewhere else.', 'What’s your best price?']
   };
   var s = document.createElement('script');
