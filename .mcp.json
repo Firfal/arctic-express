@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "keenable": {
+      "type": "http",
+      "url": "https://api.keenable.ai/mcp"
+    },
+    "creem": {
+      "type": "http",
+      "url": "https://mcp.creem.io/mcp"
+    }
+  }
+}
