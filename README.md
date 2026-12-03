@@ -37,7 +37,17 @@ npm run db:seed
 npm run dev
 ```
 
-Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://localhost:3000/admin/overview), or the [Daily report](http://localhost:3000/admin/report). Keep this demo on a trusted machine. The merchant pages have no authentication.
+Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://localhost:3000/admin/overview), or the [Daily report](http://localhost:3000/admin/report).
+
+### Merchant login
+
+`/admin`, `/api/admin/*` and `/api/pricing/*` sit behind one check in `src/proxy.ts` (rule in `src/lib/merchant-auth.ts`). The store, the widget, `/live` and the buyer API never go through it.
+
+- `ADMIN_PASSWORD` set: HTTP Basic login, user `ADMIN_USER` (default `merchant`). The browser asks once; with curl, `curl -u merchant:<password> http://localhost:3000/api/admin/products`.
+- `ADMIN_PASSWORD` empty, in production (`next start`): the merchant area answers 503 until it is set.
+- `ADMIN_PASSWORD` empty, in development (`next dev`) and in tests: open, with one warning in the server log. Keep that mode on a trusted machine.
+
+Basic auth sends the password with every request: serve the app over HTTPS.
 
 | Area | Environment variable names |
 | --- | --- |
@@ -45,6 +55,7 @@ Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://lo
 | Keenable | `KEENABLE_API_KEY` (optional), `KEENABLE_API_BASE` (optional) |
 | Optional market extraction model | `MARKET_MODEL_API_KEY`, `MARKET_MODEL_BASE_URL`, `MARKET_MODEL_NAME` |
 | CREEM test mode | `CREEM_TEST_API_KEY` or `CREEM_API_KEY`, plus `CREEM_WEBHOOK_SECRET` |
+| Merchant login | `ADMIN_PASSWORD`, `ADMIN_USER` (optional) |
 | Local overrides | `DATABASE_PATH`, `MCP_URL`, `MCP_AUDIT_PATH`, `BUYER_PRODUCT_ID` |
 
 The full walkthrough uses Keenable market research, CREEM checkout, the MCP buyer and the interactive demo store. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29).
