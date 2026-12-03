@@ -36,7 +36,7 @@ const saving = euro((scenario.listUnitCents - scenario.agreedUnitCents) * scenar
 const { competitor } = scenario;
 
 const transcript = [
-  { actor: "Buyer agent", text: `Alpinstore sells this for €49. Please check the price at  and cite the source.` },
+  { actor: "Buyer agent", text: `Alpinstore sells this for €49. Please check the price at ${competitor.source} and cite the source.` },
   {
     actor: "Seller agent",
     text: `The archived Keenable result shows ${competitor.name} at ${euro(competitor.unitCents)} per unit. That listing does not support the €49 claim.`,
