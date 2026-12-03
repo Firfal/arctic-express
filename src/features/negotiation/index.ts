@@ -15,8 +15,8 @@
  * - Buyer text is untrusted input. Competitor claims go through
  *   `checkCompetitorClaim` from @/features/market.
  *
- * - The routes are called from other sites by the widget: no cookie, nothing
- *   secret in an answer. CORS is set once in next.config.ts, not here.
+ * - Widget routes use a separate negotiation token and do not use cookies.
+ *   CORS is set once in next.config.ts.
  *
  * The exported shape is `NegotiationService` in src/lib/contract.ts. The
  * routes in src/app/api/negotiations and the MCP server (#7) call it.
@@ -34,6 +34,7 @@ export { createNegotiationEngine, NegotiationError, type EngineOptions } from ".
 export { ModelNotConfiguredError, type ModelClient, type ModelReply, type ModelRequest } from "./model";
 export { createModelClientFromEnv } from "./model-env";
 export { errorResponse, readJsonBody } from "./http";
+export { authenticateWidget, issueWidgetToken, rateLimitWidget } from "./widget-access";
 
 // Kept across hot reloads in `next dev`, like the database connection, so that a
 // reload in the middle of a chat does not forget what was already checked.

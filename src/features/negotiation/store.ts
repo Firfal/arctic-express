@@ -14,6 +14,7 @@ import type {
   StartNegotiationRequest,
 } from "@/lib/contract";
 import { CONCESSION_KINDS } from "@/lib/contract";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 import { newId, nowIso, type Db } from "@/lib/db";
 import { getProduct } from "@/lib/db/products";
 
@@ -71,7 +72,7 @@ function toMessage(row: MessageRow): Message {
     role: row.role,
     kind: row.kind,
     text: row.text,
-    checkoutUrl: row.checkout_url,
+    checkoutUrl: isCreemCheckoutUrl(row.checkout_url) ? row.checkout_url : null,
     createdAt: row.created_at,
   };
 }
@@ -116,14 +117,15 @@ export function insertMessage(
   db: Db,
   negotiationId: string,
   message: { role: MessageRole; kind?: MessageKind; text: string; checkoutUrl?: string; clientMessageId?: string },
-): void {
+): string {
   const now = nowIso();
+  const id = newId("msg");
   db.transaction(() => {
     db.prepare(
       `INSERT INTO messages (id, negotiation_id, role, kind, text, checkout_url, client_message_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
-      newId("msg"),
+      id,
       negotiationId,
       message.role,
       message.kind ?? "text",
@@ -134,15 +136,14 @@ export function insertMessage(
     );
     db.prepare("UPDATE negotiations SET updated_at = ? WHERE id = ?").run(now, negotiationId);
   })();
+  return id;
 }
 
-/** True when this client message id was already stored for this negotiation. */
-export function hasClientMessage(db: Db, negotiationId: string, clientMessageId: string): boolean {
-  return (
-    db
-      .prepare("SELECT 1 FROM messages WHERE negotiation_id = ? AND client_message_id = ?")
-      .get(negotiationId, clientMessageId) !== undefined
-  );
+export function getClientMessageId(db: Db, negotiationId: string, clientMessageId: string): string | undefined {
+  const row = db
+    .prepare("SELECT id FROM messages WHERE negotiation_id = ? AND client_message_id = ? AND role = 'buyer'")
+    .get(negotiationId, clientMessageId) as { id: string } | undefined;
+  return row?.id;
 }
 
 export function getDeal(db: Db, negotiationId: string, productId: string): Deal | null {
@@ -163,7 +164,7 @@ export function getDeal(db: Db, negotiationId: string, productId: string): Deal 
     currency: row.currency,
     concessions: parseConcessions(row.concessions),
     status: row.status,
-    checkoutUrl: row.checkout_url,
+    checkoutUrl: isCreemCheckoutUrl(row.checkout_url) ? row.checkout_url : null,
     createdAt: row.created_at,
     paidAt: row.paid_at,
   };
@@ -177,13 +178,19 @@ export function insertDeal(
   db: Db,
   negotiationId: string,
   deal: { unitPriceCents: number; quantity: number; concessions: ConcessionKind[] },
+  buyerMessageId?: string,
 ): boolean {
   const now = nowIso();
   try {
     db.transaction(() => {
       const updated = db
-        .prepare("UPDATE negotiations SET status = 'agreed', updated_at = ? WHERE id = ? AND status = 'open'")
-        .run(now, negotiationId);
+        .prepare(`UPDATE negotiations SET status = 'agreed', updated_at = ?
+          WHERE id = ? AND status = 'open'
+            AND (? IS NULL OR ? = (
+              SELECT id FROM messages WHERE negotiation_id = negotiations.id AND role = 'buyer'
+              ORDER BY rowid DESC LIMIT 1
+            ))`)
+        .run(now, negotiationId, buyerMessageId ?? null, buyerMessageId ?? null);
       if (updated.changes !== 1) throw new Error("negotiation is not open");
       db.prepare(
         `INSERT INTO deals (id, negotiation_id, quantity, agreed_price_cents, concessions, created_at)

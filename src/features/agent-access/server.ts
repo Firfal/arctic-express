@@ -5,11 +5,12 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, ToolSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { CheckoutService, NegotiationService, NegotiationView, Product } from "@/lib/contract";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 import * as negotiationService from "@/features/negotiation";
 import { createCheckoutForDeal } from "@/features/checkout";
 import { listProducts } from "@/lib/db/products";
 import { writeAudit, type AuditEntry } from "./audit";
-import { isBuyerToolName, toolDefinitions } from "./tools";
+import { BUYER_SAFETY, isBuyerToolName, toolDefinitions } from "./tools";
 
 interface Options {
   negotiation?: NegotiationService;
@@ -53,7 +54,7 @@ export function createAgentAccess(options: Options = {}) {
     // Low-level SDK dispatch audits invalid calls and redacts validation errors too.
     const server = new Server({ name: "arctic-express-seller", version: "1.0.0" }, {
       capabilities: { tools: {} },
-      instructions: "Negotiate for the buyer using public catalog prices. Start a session, send offers as text, then get the server-created checkout link after agreement. Amounts are EUR cents. Keep the same MCP session for all calls.",
+      instructions: `Negotiate for the buyer using public catalog prices. Start a session, send offers as text, then get the server-created checkout link after agreement. Amounts are EUR cents. Keep the same MCP session for all calls. ${BUYER_SAFETY}`,
     });
     const tools = Object.entries(toolDefinitions).map(([name, definition]) => ToolSchema.parse({
       name, description: definition.description,
@@ -104,7 +105,7 @@ export function createAgentAccess(options: Options = {}) {
               value = { status: "not_agreed" };
             } else {
               const url = view.deal.checkoutUrl ?? (await checkout(view.deal.id)).checkoutUrl;
-              if (!/^https:\/\/\S+$/.test(url)) throw new Error("Unavailable");
+              if (!isCreemCheckoutUrl(url)) throw new Error("Unavailable");
               value = { status: "ready", checkoutUrl: url };
             }
           } else if (tool === "get_order_status") {

@@ -179,6 +179,7 @@
           adapter: cfg.adapter || 'http',
           negotiationId: cfg.negotiationId || null,
           buyerLabel: cfg.buyerLabel || null,
+          negotiationToken: cfg.negotiationToken || null,
           brand: cfg.brand || {},
           product: detectProduct() || null,
           pageUrl: location.href,

@@ -1,6 +1,8 @@
 /** Run against a seeded app configured for Creem test mode. */
 import assert from "node:assert/strict";
-import type { NegotiationView, PostMessageRequest, StartNegotiationRequest } from "@/lib/contract";
+import type {
+  PostMessageRequest, PostMessageResponse, StartNegotiationRequest, StartNegotiationResponse,
+} from "@/lib/contract";
 
 const euro = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
@@ -19,24 +21,28 @@ async function main() {
   const page = await pageResponse.text();
   assert.ok(page.includes("data-negotiate") && page.includes(`data-product-id="${productId}"`), "Product page is missing its negotiation trigger or product ID.");
 
-  async function post(path: string, body: StartNegotiationRequest | PostMessageRequest): Promise<NegotiationView> {
+  async function post<Result>(path: string, body: StartNegotiationRequest | PostMessageRequest, token?: string): Promise<Result> {
+    const headers = new Headers({ "content-type": "application/json" });
+    if (token) headers.set("X-Negotiation-Token", token);
     const response = await fetch(new URL(path, pageUrl), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers,
+      redirect: "error",
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(90_000),
     });
     assert.ok(response.ok, `Negotiation API returned HTTP ${response.status}.`);
-    return (await response.json()).view;
+    return (await response.json()) as Result;
   }
 
-  let view = await post("/api/negotiations", { productId, buyerKind: "human", channel: "widget" });
+  const created = await post<StartNegotiationResponse>("/api/negotiations", { productId, buyerKind: "human", channel: "widget" });
+  let view = created.view;
   const list = view.product.listPriceCents;
   const messages = `/api/negotiations/${encodeURIComponent(view.negotiation.id)}/messages`;
   async function send(text: string) {
     assert.ok(!view.deal, "Seller closed the deal before the buyer accepted the discount.");
     const priorMessageCount = view.messages.length;
-    view = await post(messages, { text, clientMessageId: crypto.randomUUID() });
+    view = (await post<PostMessageResponse>(messages, { text, clientMessageId: crypto.randomUUID() }, created.token)).view;
     return view.messages.slice(priorMessageCount).findLast((message) => message.role === "seller" && message.kind === "text")?.text ?? "";
   }
 
@@ -53,7 +59,7 @@ async function main() {
     }
   }
   assert.ok(discount !== undefined, "Seller did not quote a discount.");
-  const accept = `I accept ${euro(discount)} per unit for two units with free shipping.`;
+  const accept = `I accept ${euro(discount)} per unit for 2 units with free shipping.`;
   await send(`${accept} Please close the deal.`);
   if (!view.deal) await send(`${accept} Please proceed to checkout.`);
 

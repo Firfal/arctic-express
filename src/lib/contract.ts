@@ -346,6 +346,7 @@ export type ApiErrorCode =
   | "not_found"
   | "conflict"
   | "unauthorized"
+  | "rate_limited"
   | "internal";
 
 /** Every non-2xx JSON answer has this shape. Clients branch on `code`. */
@@ -408,6 +409,8 @@ export interface StartNegotiationRequest {
 }
 export interface StartNegotiationResponse {
   view: NegotiationView;
+  /** Send this in X-Negotiation-Token when reading or writing this negotiation over HTTP. */
+  token: string;
 }
 
 /** GET /api/negotiations/[negotiationId] (#5): full state. The widget polls this. */

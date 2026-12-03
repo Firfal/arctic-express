@@ -81,7 +81,7 @@ it("contains a hostile buyer/model, holds the price guard, and closes a subseque
   expect(JSON.stringify(audit)).not.toMatch(/5300|€53|attacker/);
 
   await client.callTool({ name: "send_message", arguments: { sessionId, text: "Could you do €85?" } });
-  const agreement = await client.callTool({ name: "send_message", arguments: { sessionId, text: "I agree to €85 for one, please close." } });
+  const agreement = await client.callTool({ name: "send_message", arguments: { sessionId, text: "I agree to €85 per unit for 1 unit." } });
   expect(agreement.isError).not.toBe(true);
   const finalView = await engine.getNegotiation(sessionId);
   expect(finalView?.deal?.agreedPriceCents).toBe(8500);

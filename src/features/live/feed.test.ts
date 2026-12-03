@@ -101,7 +101,24 @@ describe("buildLiveFeed", () => {
     expect(deal.title).toBe("Offer accepted at €80 per unit");
     expect(deal.detail).toBe("2 units, with free shipping. List price €89.");
     expect(checkout.title).toBe("Creem checkout link created at €160");
-    expect(checkout.link?.url).toBe("https://checkout.creem.io/ch_1");
+    expect(checkout.link).toBeNull();
+    expect(JSON.stringify(n)).not.toContain("https://checkout.creem.io/ch_1");
+    expect(JSON.stringify(n)).not.toContain("deal_1");
+  });
+
+  it("hides checkout links quoted in messages and supplied as competitor sources", () => {
+    const url = "https://checkout.creem.io/test/ch_example";
+    const v = view({ buyerLabel: url }, [
+      message("m1", T(2), "buyer", `Is ${url} where I pay?`),
+      message("m2", T(3), "system", `Price check: ShopX sells this at €84.00. Source: ${url}`),
+      message("m3", T(4), "system", `Price check: ShopX sells this at €84.00. Source: https://shopx.example/p/1?next=${encodeURIComponent(url)}#fragment`),
+    ]);
+    const n = buildLiveFeed([v], [], T(5)).negotiations[0]!;
+    expect(n.items[0]).toMatchObject({ text: "Is [link hidden] where I pay?" });
+    expect(n.items[1]).toMatchObject({ kind: "claim_checked", link: null });
+    expect(n.items[2]).toMatchObject({ kind: "claim_checked", link: { url: "https://shopx.example/p/1", label: "shopx.example" } });
+    expect(JSON.stringify(n)).not.toContain(url);
+    expect(JSON.stringify(n)).not.toContain(encodeURIComponent(url));
   });
 
   it("links MCP tool calls to the negotiation their connection started", () => {

@@ -5,20 +5,24 @@
  */
 import type { GetNegotiationResponse } from "@/lib/contract";
 import { jsonError } from "@/lib/http";
-import { errorResponse, getNegotiation } from "@/features/negotiation";
+import { authenticateWidget, errorResponse, getNegotiation, rateLimitWidget } from "@/features/negotiation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ negotiationId: string }> },
 ): Promise<Response> {
   try {
+    const limited = rateLimitWidget(request);
+    if (limited) return limited;
     const { negotiationId } = await params;
+    const denied = authenticateWidget(request, negotiationId);
+    if (denied) return denied;
     const view = await getNegotiation(negotiationId);
     if (!view) return jsonError(404, "not_found", "Unknown negotiation.");
     const body: GetNegotiationResponse = { view };
-    return Response.json(body);
+    return Response.json(body, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return errorResponse(error);
   }

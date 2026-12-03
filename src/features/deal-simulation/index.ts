@@ -8,6 +8,7 @@ import { getProduct } from "@/lib/db/products";
 const DEMO_PRODUCT_ID = "prod_demo_down_parka";
 const DEMO_QUANTITY = 2;
 const DEMO_UNIT_PRICE_CENTS = 9_800;
+const SIMULATED_CREEM_PRODUCT_ID = "prod_sim_demo_down_parka";
 
 function simulationCheckoutId(dealId: string): string {
   return `ch_sim_${dealId}`;
@@ -32,9 +33,12 @@ export function seedSimulatedDeal(db?: Db): string {
     ).run(negotiationId, product.id, now, now);
     database.prepare(
       `INSERT INTO deals
-         (id, negotiation_id, quantity, agreed_price_cents, currency, creem_checkout_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(dealId, negotiationId, DEMO_QUANTITY, DEMO_UNIT_PRICE_CENTS, product.currency, simulationCheckoutId(dealId), now);
+         (id, negotiation_id, quantity, agreed_price_cents, currency, creem_checkout_id, creem_product_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      dealId, negotiationId, DEMO_QUANTITY, DEMO_UNIT_PRICE_CENTS,
+      product.currency, simulationCheckoutId(dealId), SIMULATED_CREEM_PRODUCT_ID, now,
+    );
   })();
   return dealId;
 }
@@ -45,10 +49,10 @@ export function createSimulationRequest(dealId: string, db?: Db): Request | null
 
   const checkoutId = simulationCheckoutId(dealId);
   const deal = (db ?? getDb()).prepare(
-    `SELECT agreed_price_cents * quantity AS amount, currency
+    `SELECT agreed_price_cents * quantity AS amount, currency, creem_product_id
        FROM deals WHERE id = ? AND creem_checkout_id = ?`,
-  ).get(dealId, checkoutId) as { amount: number; currency: string } | undefined;
-  if (!deal) return null;
+  ).get(dealId, checkoutId) as { amount: number; currency: string; creem_product_id: string | null } | undefined;
+  if (!deal || deal.creem_product_id !== SIMULATED_CREEM_PRODUCT_ID) return null;
 
   const secret = process.env.CREEM_WEBHOOK_SECRET;
   if (!secret) throw new CheckoutError(503, "internal", "Creem webhook credentials are not configured.");
@@ -56,11 +60,15 @@ export function createSimulationRequest(dealId: string, db?: Db): Request | null
   const body = JSON.stringify({
     id: `evt_sim_${dealId}`,
     eventType: "checkout.completed",
+    created_at: Date.now(),
     object: {
       id: checkoutId,
       object: "checkout",
       status: "completed",
-      order: { amount: deal.amount, amount_paid: deal.amount, currency: deal.currency, status: "paid" },
+      order: {
+        product: deal.creem_product_id, amount: deal.amount, amount_paid: deal.amount,
+        currency: deal.currency, status: "paid",
+      },
     },
   });
   const signature = createHmac("sha256", secret).update(body).digest("hex");

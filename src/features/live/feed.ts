@@ -3,8 +3,8 @@
  *
  * Turns what the product already records (negotiations, messages, deals and
  * the MCP audit trail) into the list and the threads shown on /live. Pure: no
- * database, no file, no clock. Nothing here knows a cost, a margin or the
- * floor, and the output carries only public prices (list, agreed, competitor).
+ * database, no file, no clock. The output carries public prices (list,
+ * agreed, competitor) and checkout status.
  *
  * Only recorded facts become events. A guard refusal, an accepted
  * intermediate offer and the moment of a concession are not stored anywhere
@@ -119,12 +119,23 @@ export function formatEuro(cents: Cents): string {
   return `${cents < 0 ? "-" : ""}€${euros}${rest === 0 ? "" : `.${rest.toString().padStart(2, "0")}`}`;
 }
 
-function hostOf(url: string): string {
+function competitorLink(url: string, checkoutUrls: ReadonlySet<string>): LiveEvent["link"] {
   try {
-    return new URL(url).host.replace(/^www\./, "");
+    const source = new URL(url);
+    if (source.username || source.password || checkoutUrls.has(url) ||
+        /(^|\.)creem\.io\.?$/.test(source.hostname)) return null;
+    // Keep source paths visible without exposing parameters or fragments that
+    // could carry a private redirect target.
+    source.search = "";
+    source.hash = "";
+    return { url: source.href, label: source.host.replace(/^www\./, "") };
   } catch {
-    return "source";
+    return null;
   }
+}
+
+function redactUrls(text: string): string {
+  return text.replace(/(?:https?:\/\/\S+|\b(?:[a-z0-9-]+\.)*creem\.io(?:\/\S*)?)/gi, "[link hidden]");
 }
 
 function event(
@@ -141,7 +152,7 @@ function event(
 const PRICE_CHECK = /^Price check: (.+)\. Source: (https?:\/\/\S+)$/;
 const PENDING_LINK = "Your payment link is being prepared. It will appear here in a moment.";
 
-function threadItems(view: NegotiationView): LiveItem[] {
+function threadItems(view: NegotiationView, checkoutUrls: ReadonlySet<string>): LiveItem[] {
   const items: LiveItem[] = [];
   const { deal } = view;
   let dealShown = false;
@@ -151,7 +162,7 @@ function threadItems(view: NegotiationView): LiveItem[] {
     const units = deal.quantity === 1 ? "1 unit" : `${deal.quantity} units`;
     const extras = deal.concessions.map((kind) => CONCESSION_TEXT[kind]);
     items.push(
-      event(`deal:${deal.id}`, deal.createdAt, "deal_agreed", `Offer accepted at ${formatEuro(deal.agreedPriceCents)} per unit`, {
+      event(`deal:${view.negotiation.id}`, deal.createdAt, "deal_agreed", `Offer accepted at ${formatEuro(deal.agreedPriceCents)} per unit`, {
         detail: `${units}${extras.length > 0 ? `, with ${extras.join(" and ")}` : ""}. List price ${formatEuro(view.product.listPriceCents)}.`,
       }),
     );
@@ -169,30 +180,27 @@ function threadItems(view: NegotiationView): LiveItem[] {
           message.createdAt,
           "checkout_created",
           deal ? `Creem checkout link created at ${formatEuro(deal.agreedPriceCents * deal.quantity)}` : "Creem checkout link created",
-          {
-            detail: "Created by the server at the agreed price, never written by the model.",
-            link: message.checkoutUrl ? { url: message.checkoutUrl, label: hostOf(message.checkoutUrl) } : null,
-          },
+          { detail: "The buyer can open it in their negotiation." },
         ),
       );
     } else if (message.kind === "payment_confirmed") {
-      items.push(event(`msg:${message.id}`, message.createdAt, "payment_confirmed", "Payment confirmed", { detail: message.text }));
+      items.push(event(`msg:${message.id}`, message.createdAt, "payment_confirmed", "Payment confirmed", { detail: redactUrls(message.text) }));
     } else if (message.role === "system") {
       const check = PRICE_CHECK.exec(message.text);
       if (check) {
         items.push(
           event(`msg:${message.id}`, message.createdAt, "claim_checked", "Competitor claim checked with Keenable", {
-            detail: `${check[1] ?? ""}.`,
-            link: { url: check[2] ?? "", label: hostOf(check[2] ?? "") },
+            detail: `${redactUrls(check[1] ?? "")}.`,
+            link: competitorLink(check[2] ?? "", checkoutUrls),
           }),
         );
       } else if (message.text === PENDING_LINK) {
         items.push(event(`msg:${message.id}`, message.createdAt, "checkout_pending", "Checkout link is being prepared"));
       } else {
-        items.push({ type: "message", id: message.id, at: message.createdAt, role: "system", text: message.text });
+        items.push({ type: "message", id: message.id, at: message.createdAt, role: "system", text: redactUrls(message.text) });
       }
     } else {
-      items.push({ type: "message", id: message.id, at: message.createdAt, role: message.role, text: message.text });
+      items.push({ type: "message", id: message.id, at: message.createdAt, role: message.role, text: redactUrls(message.text) });
     }
   }
   pushDeal();
@@ -343,17 +351,24 @@ function merge(thread: LiveItem[], calls: LiveEvent[]): LiveItem[] {
 /** `views` newest first, `audit` oldest first. */
 export function buildLiveFeed(views: NegotiationView[], audit: LiveAuditEntry[], generatedAt: string): LiveFeedResponse {
   const calls = auditByNegotiation(views, audit);
+  const checkoutUrls = new Set<string>();
+  for (const { deal, messages } of views) {
+    if (deal?.checkoutUrl) checkoutUrls.add(deal.checkoutUrl);
+    for (const message of messages) {
+      if (message.checkoutUrl) checkoutUrls.add(message.checkoutUrl);
+    }
+  }
   const negotiations = views.map((view): LiveNegotiation => {
     const { negotiation, product, deal } = view;
-    const items = merge(threadItems(view), calls.get(negotiation.id) ?? []);
+    const items = merge(threadItems(view, checkoutUrls), calls.get(negotiation.id) ?? []);
     const lastItemAt = items.reduce((latest, item) => (item.at > latest ? item.at : latest), negotiation.updatedAt);
     return {
       id: negotiation.id,
-      productName: product.name,
+      productName: redactUrls(product.name),
       listPriceCents: product.listPriceCents,
       channel: negotiation.channel,
       buyerKind: negotiation.buyerKind,
-      buyerLabel: negotiation.buyerLabel,
+      buyerLabel: negotiation.buyerLabel === null ? null : redactUrls(negotiation.buyerLabel),
       status: STATUS[negotiation.status] ?? "closed",
       createdAt: negotiation.createdAt,
       lastActivityAt: lastItemAt,

@@ -98,8 +98,9 @@ In a route with a dynamic segment, `params` is a promise in this version of Next
 
 Decision: **the foundation (#11) owns CORS, in one place, `next.config.ts` (`headers()`)**. Nobody writes CORS headers or an `OPTIONS` handler in a route.
 
-- Open to every origin (`Access-Control-Allow-Origin: *`, methods `GET, POST, OPTIONS`, header `Content-Type`): `/api/negotiations`, `/api/negotiations/*` and `/api/products`. These are the routes the widget calls from the store's own domain.
-- Why `*` is safe here: these routes carry no cookie and no credential, and they only ever return what a buyer may see. The negotiation id in the URL is what gives access to a conversation. So: #5 must keep these routes free of cookies and of anything secret, and #6 must call them without `credentials: "include"`.
+- The widget routes `/api/negotiations`, `/api/negotiations/*` and `/api/products` allow every origin, `GET`, `POST`, `OPTIONS`, and the `Content-Type` and `X-Negotiation-Token` headers. They use no cookies.
+- `POST /api/negotiations` returns `{ view, token }`. The widget sends that token in `X-Negotiation-Token` for every subsequent read or message. Keep the token out of URLs and logs. A widget configured to attach to an existing negotiation needs both `negotiationId` and `negotiationToken`; MCP negotiations use their own connection instead.
+- The widget routes allow 120 requests per minute and 10 negotiation starts per hour per IP. The rate limiter uses the rightmost `X-Forwarded-For` IP. The AWS deployment runs Next.js on localhost behind Caddy, which sets that header. Widget negotiations allow 20 buyer messages and up to 2,000 characters per message.
 - Not open: `/api/admin/*`, `/api/pricing/*`, `/api/onboarding`, `/api/market-briefs/*`, `/api/creem/webhook`. A page on another site cannot read them.
 - Merchant login: `/admin`, `/admin/*`, `/api/admin/*` and `/api/pricing/*` pass through `src/proxy.ts` (rule in `src/lib/merchant-auth.ts`): HTTP Basic with `ADMIN_USER` (default `merchant`) and `ADMIN_PASSWORD`; without a password, 503 in production and open in development. Route handlers do not check it themselves, and no other route goes through the proxy.
 - `/api/mcp` is not open yet: our demo buyer agent connects from a server, where CORS does not apply. If #7 needs it for WebMCP or a browser MCP client, ask on #11 for one more line in `next.config.ts` (it must also allow and expose the `Mcp-Session-Id` header).
@@ -124,7 +125,7 @@ Check the SDK's own docs for the version installed rather than relying on memory
 
 How #5, #6, #7 and #8 fit together without sharing files:
 
-1. The widget (#6) or the MCP server (#7) calls `POST /api/negotiations`, then `POST …/messages` for each buyer message. Both get a `NegotiationView`: the negotiation, the product, the messages, the deal if there is one.
+1. The widget (#6) calls `POST /api/negotiations`, then `POST …/messages` for each buyer message. The MCP server (#7) calls the same engine through its own connection. Both get a `NegotiationView`: the negotiation, the product, the messages, the deal if there is one.
 2. The engine (#5) runs the model with `NEGOTIATION_TOOLS` from the contract:
 
    | Tool | Input | Result |

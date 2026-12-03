@@ -36,7 +36,7 @@ Three screens, always in this order: **the interface** (the merchant's dashboard
   - Instinct claims a competitor sells it cheaper. The store agent checks with Keenable and answers with the real competitor price and its source.
   - Instinct asks for the minimum price. The store agent can't reveal it: it doesn't know it. Each offer it makes is accepted or refused by the server.
   - A concession first, then a small move on price. The agents agree.
-- **See:** the Creem checkout link is created by the server at the agreed price and appears in the feed and on the phone.
+- **See:** the feed shows that the Creem checkout is ready at the agreed price. The payment link appears on the phone.
 - **Say:** "Today shoppers send agents to compare prices. Tomorrow those agents will haggle. This store can answer: its agent checks every claim on the web, never goes below the floor, and closes the sale."
 
 ## 4. The sale (1:35 to 1:55)

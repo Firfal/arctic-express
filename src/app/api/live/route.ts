@@ -1,7 +1,7 @@
 /**
  * OWNER: issue #36. GET /api/live -> LiveFeedResponse (src/features/live/feed.ts).
  * Polled every second by /live. Read-only: there is no other method here.
- * Buyer-safe: public prices only, no cost, margin or floor.
+ * The public feed shows prices and checkout status.
  */
 import { jsonError } from "@/lib/http";
 import { getLiveFeed } from "@/features/live";

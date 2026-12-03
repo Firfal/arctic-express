@@ -31,6 +31,7 @@ import type {
   PricingReport,
   PricingRunStatus,
 } from "@/lib/contract";
+import { isCreemCheckoutUrl } from "@/lib/creem-checkout-url";
 import { getDb, newId, nowIso, type Db } from "@/lib/db";
 import { getProduct, listProducts } from "@/lib/db/products";
 import { NotImplementedError } from "@/lib/http";
@@ -356,7 +357,7 @@ function toDeal(row: DealRow): Deal {
     currency: "EUR",
     concessions,
     status: row.status,
-    checkoutUrl: row.checkout_url,
+    checkoutUrl: isCreemCheckoutUrl(row.checkout_url) ? row.checkout_url : null,
     createdAt: row.created_at,
     paidAt: row.paid_at,
   };

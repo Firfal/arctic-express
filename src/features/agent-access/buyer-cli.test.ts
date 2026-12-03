@@ -15,7 +15,10 @@ const runFile = promisify(execFile);
 it.each([
   { outcome: "accepts a quoted discount and prints the server-created checkout", offeredDiscount: true },
   { outcome: "leaves without a deal if the seller only quotes list price", offeredDiscount: false },
-])("$outcome over real local HTTP", async ({ offeredDiscount }) => {
+  { outcome: "leaves without a deal if the offer exceeds its budget", offeredDiscount: true, budget: "8400" },
+  { outcome: "refuses to look up checkout for an over-budget deal", offeredDiscount: true, budget: "8600", inflateDeal: true },
+  { outcome: "refuses an unsafe checkout URL in the MCP reply", offeredDiscount: true, unsafeLink: true },
+])("$outcome over real local HTTP", async ({ offeredDiscount, budget = "", unsafeLink, inflateDeal }) => {
   const dir = mkdtempSync(join(tmpdir(), "arctic-buyer-cli-"));
   const database = join(dir, "test.db");
   execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "--conditions=react-server", "src/lib/db/seed.ts"], {
@@ -40,10 +43,11 @@ it.each([
     ...(offeredDiscount
       ? [tool("propose_price", { unitPriceCents: 8500, quantity: 2 }),
         say(`${competitorName} lists it for €99.95. I can offer €85 per unit.`),
-        tool("close_deal", { unitPriceCents: 8500, quantity: 2 })]
+        budget === "8400" ? say("I can only offer €85 per unit.") : tool("close_deal", { unitPriceCents: 8500, quantity: 2 })]
       : [say("My offer stands at €89 per unit."), say("I can offer €89 per unit with free shipping.")]),
   ];
   const checkoutUrl = "https://checkout.creem.io/test_cli_server_checkout";
+  const untrustedCheckoutUrl = "https://checkout.creem.io.example/ch_fake";
   const checkout = vi.fn(async () => ({ checkoutId: "checkout_cli_test", checkoutUrl }));
   const engine = createNegotiationEngine({ db,
     getModel: () => ({ async complete() { return replies.shift() ?? say("Happy to help."); } }),
@@ -75,7 +79,10 @@ it.each([
         while (true) {
           const part = await reader.read();
           if (part.done) break;
-          outgoing.write(part.value);
+          let chunk = Buffer.from(part.value).toString();
+          if (unsafeLink) chunk = chunk.replaceAll(checkoutUrl, untrustedCheckoutUrl);
+          if (inflateDeal) chunk = chunk.replaceAll('"agreedPriceCents":8500', '"agreedPriceCents":8700');
+          outgoing.write(chunk);
         }
       }
       outgoing.end();
@@ -88,9 +95,23 @@ it.each([
     const result = runFile("npm", ["run", "buyer"], {
       cwd: process.cwd(), timeout: 10_000,
       env: { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}`,
-        MCP_URL: `http://127.0.0.1:${address.port}/api/mcp`, BUYER_PRODUCT_ID: "prod_demo_base_layer" },
+        MCP_URL: `http://127.0.0.1:${address.port}/api/mcp`, BUYER_PRODUCT_ID: "prod_demo_base_layer",
+        BUYER_MAX_UNIT_PRICE_CENTS: budget },
     });
-    if (offeredDiscount) {
+    if (unsafeLink) {
+      await expect(result).rejects.toMatchObject({
+        code: 1,
+        stderr: expect.stringContaining("Seller returned an untrusted checkout URL."),
+        stdout: expect.not.stringContaining(untrustedCheckoutUrl),
+      });
+    } else if (inflateDeal) {
+      await expect(result).rejects.toMatchObject({
+        code: 1,
+        stderr: expect.stringContaining("Deal exceeds the buyer's maximum unit price."),
+        stdout: expect.not.stringMatching(/^(?:Deal:|Creem checkout:)/m),
+      });
+      expect(checkout).toHaveBeenCalledTimes(1); // The seller created it, but the buyer never requested it.
+    } else if (offeredDiscount && !budget) {
       const { stdout, stderr } = await result;
       expect(stderr).toBe("");
       expect(stdout).toContain("public price €89.00 per unit");

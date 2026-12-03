@@ -13,11 +13,19 @@ const db = openDb(databasePath());
 async function main() {
 try {
   const deal = db
-    .prepare("SELECT creem_checkout_id, quantity, agreed_price_cents, currency FROM deals WHERE id = ?")
+    .prepare(
+      `SELECT d.creem_checkout_id, d.quantity, d.agreed_price_cents, d.currency,
+              COALESCE(d.creem_product_id, p.creem_product_id) AS creem_product_id
+         FROM deals d JOIN negotiations n ON n.id = d.negotiation_id
+         JOIN products p ON p.id = n.product_id WHERE d.id = ?`,
+    )
     .get(dealId) as
-    | { creem_checkout_id: string | null; quantity: number; agreed_price_cents: number; currency: string }
+    | {
+        creem_checkout_id: string | null; creem_product_id: string | null;
+        quantity: number; agreed_price_cents: number; currency: string;
+      }
     | undefined;
-  if (!deal?.creem_checkout_id) throw new Error("The deal does not have a Creem checkout yet.");
+  if (!deal?.creem_checkout_id || !deal.creem_product_id) throw new Error("The deal does not have a Creem checkout yet.");
 
   const event = {
     id: `evt_demo_${randomUUID()}`,
@@ -30,6 +38,7 @@ try {
       // The webhook refuses an event whose order does not match the deal.
       order: {
         object: "order",
+        product: deal.creem_product_id,
         amount: deal.agreed_price_cents * deal.quantity,
         amount_paid: deal.agreed_price_cents * deal.quantity,
         currency: deal.currency,

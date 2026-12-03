@@ -1,6 +1,6 @@
 // HTTP adapter: the real backend, as defined in src/lib/contract.ts.
 //
-//   POST /api/negotiations                 StartNegotiationRequest -> { view }
+//   POST /api/negotiations                 StartNegotiationRequest -> { view, token }
 //   POST /api/negotiations/[id]/messages   PostMessageRequest      -> { view }
 //   GET  /api/negotiations/[id]            polled                  -> { view }
 //   GET  /api/market-briefs/[productId]    competitor prices with sources
@@ -19,6 +19,11 @@ const CONCESSION_LABELS = {
 };
 
 async function call(ctx, path, init) {
+  if (path.startsWith('/negotiations/') && ctx.negotiationToken) {
+    const headers = new Headers(init?.headers);
+    headers.set('X-Negotiation-Token', ctx.negotiationToken);
+    init = { ...init, headers, redirect: 'error' };
+  }
   let res;
   try {
     res = await fetch(ctx.apiUrl + path, init);
@@ -37,9 +42,16 @@ const post = (ctx, path, body) =>
 const memory = new Map();
 const mem = (id) => memory.get(id) || memory.set(id, { echo: [], echoed: new Map(), brief: null, briefShown: false }).get(id);
 
-const storageKey = (ctx) => `nc:neg:${ctx.websiteId}:${ctx.sessionId}:${ctx.productId}`;
-function remember(ctx, id) { try { localStorage.setItem(storageKey(ctx), id); } catch { /* storage blocked */ } }
-function recall(ctx) { try { return localStorage.getItem(storageKey(ctx)); } catch { return null; } }
+const storageKey = (ctx) => `nc:neg:${ctx.apiUrl}:${ctx.websiteId}:${ctx.sessionId}:${ctx.productId}`;
+function remember(ctx, id, token) {
+  try { localStorage.setItem(storageKey(ctx), JSON.stringify({ id, token })); } catch { /* storage blocked */ }
+}
+function recall(ctx) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(ctx)));
+    return typeof saved?.id === 'string' && typeof saved.token === 'string' ? saved : null;
+  } catch { return null; }
+}
 
 function toProduct(p) {
   return { id: p.id, name: p.name, description: p.description, priceCents: p.listPriceCents, currency: p.currency, image: p.imageUrl };
@@ -224,7 +236,9 @@ export const httpAdapter = {
 
   async start(ctx) {
     let view = null;
-    const known = ctx.negotiationId || recall(ctx);
+    const saved = recall(ctx);
+    const known = ctx.negotiationId || saved?.id;
+    if (saved?.id === known && saved) ctx.negotiationToken ||= saved.token;
     if (known) {
       try { view = (await call(ctx, `/negotiations/${encodeURIComponent(known)}`)).view; }
       catch (err) { if (err.status !== 404 || ctx.negotiationId) throw err; }
@@ -233,10 +247,12 @@ export const httpAdapter = {
       if (!ctx.productId) throw new Error('No product found on this page');
       const body = { productId: ctx.productId, buyerKind: ctx.buyerKind, channel: ctx.channel };
       if (ctx.buyerLabel) body.buyerLabel = ctx.buyerLabel;
-      view = (await post(ctx, '/negotiations', body)).view;
+      const created = await post(ctx, '/negotiations', body);
+      view = created.view;
+      ctx.negotiationToken = created.token;
     }
     const id = view.negotiation.id;
-    remember(ctx, id);
+    remember(ctx, id, ctx.negotiationToken);
     call(ctx, `/market-briefs/${encodeURIComponent(view.product.id)}`)
       .then((r) => { if (r.brief && r.brief.competitorPrices.length) mem(id).brief = r.brief; })
       .catch(() => { /* no brief yet: the chat works without it */ });

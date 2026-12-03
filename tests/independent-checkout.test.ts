@@ -85,7 +85,7 @@ function completed(checkoutId: string, opts: { eventId?: string; amount?: number
   return JSON.stringify({
     id: opts.eventId ?? `evt_${checkoutId}`,
     eventType: "checkout.completed",
-    created_at: 1764756000000,
+    created_at: Date.now(),
     object: {
       id: checkoutId,
       object: "checkout",
@@ -464,10 +464,10 @@ describe("end to end with the merged negotiation engine (Creem faked)", () => {
     say("With free shipping, I can do €81.00 if you order today."),
     call("close_deal", { unitPriceCents: 8100, quantity }),
   ];
-  async function negotiate(engine: ReturnType<typeof createNegotiationEngine>, id: string) {
+  async function negotiate(engine: ReturnType<typeof createNegotiationEngine>, id: string, quantity: number) {
     await engine.postBuyerMessage(id, { text: "Too expensive. What can you do?" });
     await engine.postBuyerMessage(id, { text: "Still too much." });
-    return engine.postBuyerMessage(id, { text: "OK, deal." });
+    return engine.postBuyerMessage(id, { text: `I accept €81.00 per unit for ${quantity} units.` });
   }
   const market: EngineOptions["market"] = {
     checkCompetitorClaim: async () => {
@@ -481,7 +481,7 @@ describe("end to end with the merged negotiation engine (Creem faked)", () => {
     const engine = createNegotiationEngine({ db, getModel: () => m, checkout, market });
     const start = await engine.startNegotiation({ productId: BASE, buyerKind: "agent", channel: "mcp" });
     const id = start.negotiation.id;
-    let view = await negotiate(engine, id);
+    let view = await negotiate(engine, id, 2);
 
     const links = view.messages.filter((x) => x.kind === "checkout_link");
     expect(links).toHaveLength(1);
@@ -512,7 +512,7 @@ describe("end to end with the merged negotiation engine (Creem faked)", () => {
     const m = model(SCRIPT(1));
     const engine = createNegotiationEngine({ db, getModel: () => m, checkout, market });
     const id = (await engine.startNegotiation({ productId: BASE, buyerKind: "agent", channel: "mcp" })).negotiation.id;
-    let view = await negotiate(engine, id);
+    let view = await negotiate(engine, id, 1);
     expect(view.messages.some((x) => /being prepared/i.test(x.text))).toBe(true);
     expect(view.messages.filter((x) => x.kind === "checkout_link")).toHaveLength(0);
     // The engine's console.error must not print the API key.

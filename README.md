@@ -43,11 +43,9 @@ Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://lo
 
 `/admin`, `/api/admin/*` and `/api/pricing/*` sit behind one check in `src/proxy.ts` (rule in `src/lib/merchant-auth.ts`). The store, the widget, `/live` and the buyer API never go through it.
 
-- `ADMIN_PASSWORD` set: HTTP Basic login, user `ADMIN_USER` (default `merchant`). The browser asks once; with curl, `curl -u merchant:<password> http://localhost:3000/api/admin/products`.
+- `ADMIN_PASSWORD` set: HTTP Basic login, user `ADMIN_USER` (default `merchant`).
 - `ADMIN_PASSWORD` empty, in production (`next start`): the merchant area answers 503 until it is set.
-- `ADMIN_PASSWORD` empty, in development (`next dev`) and in tests: open, with one warning in the server log. Keep that mode on a trusted machine.
-
-Basic auth sends the password with every request: serve the app over HTTPS.
+- `ADMIN_PASSWORD` empty, in development (`next dev`) and in tests: open, with one warning in the server log.
 
 | Area | Environment variable names |
 | --- | --- |

@@ -47,9 +47,18 @@ export const DEFAULT_POLICY: NegotiationPolicy = {
   guardRefusalWindowMs: 24 * 60 * 60 * 1000,
 };
 
+export interface SellerOffer {
+  unitPriceCents: Cents;
+  /** A quantity-free quote offers this unit price at any supported quantity. */
+  quantity: number | null;
+  concessions: ConcessionKind[];
+}
+
 /** Engine memory of one negotiation. Not sent to anyone as is. */
 export interface NegotiationState {
   listPriceCents: Cents;
+  /** The standing quote already available to the buyer. */
+  offer: SellerOffer | null;
   /** Lowest unit price accepted so far. Starts at the list price. */
   lowestAcceptedCents: Cents;
   /** Lower prices sent to the guard so far. */
@@ -75,6 +84,7 @@ export interface ProductGuard {
 export function newState(listPriceCents: Cents, frozen = false): NegotiationState {
   return {
     listPriceCents,
+    offer: { unitPriceCents: listPriceCents, quantity: null, concessions: [] },
     lowestAcceptedCents: listPriceCents,
     checksUsed: 0,
     frozen,
@@ -161,8 +171,8 @@ export function parseQuantity(value: unknown, policy: NegotiationPolicy): number
 }
 
 /**
- * Decide on a unit price. Used by propose_price and by close_deal, so closing
- * cannot be a way around the pacing rules.
+ * Decide if the seller may quote a proposed unit price. Closing a deal uses
+ * the terms already offered to the buyer and checks the floor again.
  */
 export function checkPrice(
   state: NegotiationState,
@@ -233,6 +243,10 @@ const CURRENCY_AMOUNT = new RegExp(
   "gi",
 );
 const ANY_NUMBER = new RegExp(NUM, "g");
+
+export function quotedEuroAmounts(text: string): number[] {
+  return Array.from(text.matchAll(CURRENCY_AMOUNT), (match) => amountToCents(match[1] ?? match[2] ?? ""));
+}
 
 /** "1,780.50" -> 178050, "79" -> 7900, "79,5" -> 7950. */
 export function amountToCents(raw: string): number {
@@ -342,8 +356,7 @@ export function reviewSellerText(raw: string, state: NegotiationState): TextRevi
     }
   }
 
-  for (const match of text.matchAll(CURRENCY_AMOUNT)) {
-    const cents = amountToCents(match[1] ?? match[2] ?? "");
+  for (const cents of quotedEuroAmounts(text)) {
     if (!allowed.has(cents)) {
       return {
         ok: false,

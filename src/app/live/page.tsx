@@ -1,7 +1,7 @@
 /**
  * OWNER: issue #36. /live, the feed the room watches during the pitch:
  * every negotiation and what the agents do in it, as it happens.
- * Read-only and buyer-safe: no cost, no margin, no floor.
+ * Read-only, with public prices and checkout status.
  */
 import type { Metadata } from "next";
 import { LiveFeed } from "@/features/live/LiveFeed";
