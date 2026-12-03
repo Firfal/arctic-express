@@ -15,12 +15,12 @@ window.SQ_CATALOGUE = {
     {
      "id": "solo",
      "name": "10-piece set",
-     "price": 120
+     "price": "{{number:santa-suit:solo}}"
     },
     {
      "id": "duo",
      "name": "The Duo, two sets",
-     "price": 204
+     "price": "{{number:santa-suit:duo}}"
     }
    ]
   }
@@ -29,14 +29,14 @@ window.SQ_CATALOGUE = {
   "santa-suit.red.solo": {
    "name": "Deluxe Velvet Santa Claus Suit",
    "option": "Classic red",
-   "price": 120,
+   "price": "{{number:santa-suit:solo}}",
    "image": "assets/img/santa-tree-800.jpg",
    "url": "santa-suit.html"
   },
   "santa-suit.red.duo": {
    "name": "The Deluxe Duo",
    "option": "Classic red · two sets",
-   "price": 204,
+   "price": "{{number:santa-suit:duo}}",
    "image": "assets/img/santa-tree-800.jpg",
    "url": "santa-suit.html?variant=red&format=duo"
   }

@@ -51,29 +51,5 @@
 </footer>
 <script src="assets/catalogue.js"></script>
 <script src="assets/site.js"></script>
-<script>
-/* Negotiation (issue #6): the chat bubble, installed like Crisp. */
-(function () {
-  var q = new URLSearchParams(location.search).get('platform');
-  try { if (q) sessionStorage.setItem('jc.platform', q); else q = sessionStorage.getItem('jc.platform'); } catch (e) {}
-  var base = (q || 'http://localhost:3000').replace(/\/$/, '');
-  window.NegotiationChatConfig = {
-    websiteId: 'store_demo',
-    apiUrl: base + '/api',
-    adapter: 'auto',
-    product: { id: 'prod_demo_down_parka', name: 'Deluxe Velvet Santa Claus Suit', priceCents: 12000, currency: 'EUR',
-               image: new URL('assets/img/santa-tree-800.jpg', location.href).href },
-    brand: { name: 'Joulu & Co.', color: '#b3121f', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
-    starters: ['I’ll take two suits if you cut me a deal.', 'I saw it cheaper somewhere else.', 'What’s your best price?']
-  };
-  var s = document.createElement('script');
-  s.src = base + '/widget/widget.js';
-  s.async = true;
-  document.body.appendChild(s);
-  document.addEventListener('click', function (e) {
-    if (e.target.closest('[data-negotiate]') && window.NegotiationChat) { e.preventDefault(); window.NegotiationChat.open(); }
-  });
-})();
-</script>
 </body>
 </html>

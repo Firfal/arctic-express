@@ -1,7 +1,7 @@
 """Joulu & Co.: builds the static store (HTML pages + assets/catalogue.js).
 
 Usage: python3 -I build.py
-All content (products, prices, copy, settings) lives in this file. Pages are rewritten on every run.
+Prices and the negotiation widget are provided by the app when it serves these templates.
 """
 import html
 import json
@@ -21,10 +21,7 @@ ASSURE = DELIVERY + " " + RETURNS
 # (it then opens Shopify checkout with the cart). Empty = a holding message.
 CHECKOUT = {"shopifyDomain": "", "variants": {}}
 
-# Negotiation: the platform's chat bubble (issue #6), installed like Crisp. The platform is the Next.js app;
-# ?platform=https://host overrides its address (kept for the session). The product is the one in the app's catalog.
-PLATFORM = "http://localhost:3000"
-NEGOTIATION_PRODUCT = {"id": "prod_demo_down_parka", "priceCents": 12000}
+NEGOTIATION_PRODUCT_ID = "prod_demo_down_parka"
 
 
 # To fill in before going live (highlighted on the legal pages).
@@ -47,8 +44,8 @@ PRODUCTS = [
         "option": "Velvet",
         "variants": [{"id": "red", "name": "Classic red", "swatch": "#b3121f", "image": "santa-tree"}],
         "formats": [
-            {"id": "solo", "name": "10-piece set", "price": 120},
-            {"id": "duo", "name": "The Duo, two sets", "sub": "15% less than two sets bought separately", "price": 204},
+            {"id": "solo", "name": "10-piece set"},
+            {"id": "duo", "name": "The Duo, two sets", "sub": "15% less than two sets bought separately"},
         ],
         "gallery": [
             ("santa-tree", "The Deluxe suit worn with hat, beard and white gloves, in front of a decorated tree"),
@@ -68,8 +65,8 @@ PRODUCTS = [
 BY_SLUG = {p["slug"]: p for p in PRODUCTS}
 
 
-def euro(n):
-    return "€" + (f"{n:,.0f}" if float(n).is_integer() else f"{n:,.2f}")
+def price(format_id="solo", kind="price"):
+    return "{{" + f"{kind}:santa-suit:{format_id}" + "}}"
 
 
 def e(s):
@@ -105,40 +102,13 @@ FOOT = [("shipping-returns.html", "Shipping & returns"), ("terms.html", "Terms o
         ("privacy.html", "Privacy"), ("contact.html", "Contact")]
 
 
-WIDGET = """<script>
-/* Negotiation (issue #6): the chat bubble, installed like Crisp. */
-(function () {
-  var q = new URLSearchParams(location.search).get('platform');
-  try { if (q) sessionStorage.setItem('jc.platform', q); else q = sessionStorage.getItem('jc.platform'); } catch (e) {}
-  var base = (q || '%(platform)s').replace(/\\/$/, '');
-  window.NegotiationChatConfig = {
-    websiteId: 'store_demo',
-    apiUrl: base + '/api',
-    adapter: 'auto',
-    product: { id: '%(id)s', name: '%(name)s', priceCents: %(cents)d, currency: 'EUR',
-               image: new URL('assets/img/santa-tree-800.jpg', location.href).href },
-    brand: { name: '%(brand)s', color: '#b3121f', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
-    starters: ['I’ll take two suits if you cut me a deal.', 'I saw it cheaper somewhere else.', 'What’s your best price?']
-  };
-  var s = document.createElement('script');
-  s.src = base + '/widget/widget.js';
-  s.async = true;
-  document.body.appendChild(s);
-  document.addEventListener('click', function (e) {
-    if (e.target.closest('[data-negotiate]') && window.NegotiationChat) { e.preventDefault(); window.NegotiationChat.open(); }
-  });
-})();
-</script>
-""" % {"platform": PLATFORM, "id": NEGOTIATION_PRODUCT["id"], "cents": NEGOTIATION_PRODUCT["priceCents"],
-       "name": "Deluxe Velvet Santa Claus Suit", "brand": BRAND}
-
-
 def page(filename, title, description, body, current=None, scripts=True, noindex=False):
     cur = ' aria-current="page"'
     nav = "".join(f'<a href="{h}"{cur if h == current else ""}>{e(t)}</a>' for h, t in NAV)
     foot = "".join(f'<a href="{h}">{e(t)}</a>' for h, t in FOOT)
     robots = '<meta name="robots" content="noindex">\n' if noindex else ""
     js = '<script src="assets/catalogue.js"></script>\n<script src="assets/site.js"></script>\n' if scripts else ""
+    widget = "<!-- negotiation-widget -->\n" if filename == "santa-suit.html" else ""
     doc = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -173,7 +143,7 @@ def page(filename, title, description, body, current=None, scripts=True, noindex
     <nav aria-label="Information">{foot}</nav>
   </div>
 </footer>
-{js}{WIDGET}</body>
+{js}{widget}</body>
 </html>
 """
     with open(os.path.join(HERE, filename), "w", encoding="utf-8") as f:
@@ -196,8 +166,8 @@ FACTS = """<section class="facts" aria-label="Shipping, returns, contact">
 # ---------------------------------------------------------------- Home
 def range_cards(sz):
     return "".join([
-        card("santa-suit.html", "santa-tree", "The Deluxe suit worn in front of a Christmas tree", "The Deluxe suit", euro(120), "10-piece set, red velvet", sz),
-        card("santa-suit.html?format=duo", "santa-hallway", "The Deluxe suit worn, with the gift sack", "The Duo", euro(204), "Two sets, 15% less", sz),
+        card("santa-suit.html", "santa-tree", "The Deluxe suit worn in front of a Christmas tree", "The Deluxe suit", price(), "10-piece set, red velvet", sz),
+        card("santa-suit.html?format=duo", "santa-hallway", "The Deluxe suit worn, with the gift sack", "The Duo", price("duo"), "Two sets, 15% less", sz),
         card("santa-suit.html#sizes", "santa-armchair", "The full suit worn, seated", "M to 3XL", "Guide", "Roomy cut, made to fit padding", sz),
     ])
 
@@ -221,7 +191,7 @@ def build_home():
   <div class="txt">
     <h2>Everything is<br>in the box.</h2>
     <p>Jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows and a satin gift sack. Nothing else to buy: open it, put it on, ring the doorbell.</p>
-    <div class="more"><a class="link caps" href="santa-suit.html">The suit, {euro(120)}</a></div>
+    <div class="more"><a class="link caps" href="santa-suit.html">The suit, {price()}</a></div>
   </div>
   <div class="img">{img("santa-armchair", "The full suit worn, from the hat to the boot covers", "(min-width: 900px) 40vw, 100vw")}</div>
 </section>
@@ -229,7 +199,7 @@ def build_home():
 <section class="split" style="padding-top:0">
   <div class="txt">
     <h2>One for you,<br>one for the stand-in.</h2>
-    <p>The Duo brings two complete sets, in the sizes you choose. {euro(204)} for both, 15% less. Handy for big families, schools and office parties.</p>
+    <p>The Duo brings two complete sets, in the sizes you choose. {price("duo")} for both, 15% less. Handy for big families, schools and office parties.</p>
     <div class="more"><a class="cta inline caps" href="santa-suit.html?format=duo">Choose the Duo</a></div>
   </div>
   <div class="img">{img("santa-hallway", "The Deluxe suit worn, red sack in hand", "(min-width: 900px) 40vw, 100vw")}</div>
@@ -279,7 +249,7 @@ def buy_box(p):
     out = [f'<aside class="buy" data-product="{p["slug"]}">',
            f'<div class="kind caps muted">{e(p["kind"])}</div>',
            f'<h1>{e(p["name"])}</h1>',
-           f'<div class="price big" data-price>{euro(f0["price"])}</div>',
+           f'<div class="price big" data-price>{price(f0["id"])}</div>',
            '<div class="ttc muted">VAT included, free shipping</div>',
            '<ul class="perks">' + "".join(f"<li>{ICONS[i]}<span>{t}</span></li>" for i, t in perks) + "</ul>",
            f'<p class="lede">{e(p["lede"])}</p>']
@@ -296,7 +266,7 @@ def buy_box(p):
                f'<div class="sizes">{sizes}</div></div>')
     of = "".join(
         f'<button type="button" class="offer" aria-pressed="{"true" if i == 0 else "false"}" data-format="{f["id"]}">'
-        f'<span>{e(f["name"])}{"<small>" + e(f["sub"]) + "</small>" if f.get("sub") else ""}</span><span>{euro(f["price"])}</span></button>'
+        f'<span>{e(f["name"])}{"<small>" + e(f["sub"]) + "</small>" if f.get("sub") else ""}</span><span>{price(f["id"])}</span></button>'
         for i, f in enumerate(p["formats"]))
     out.append(f'<div class="field"><div class="label"><span class="caps">Set</span></div><div class="offers">{of}</div></div>')
     out.append('<button type="button" class="cta caps" data-add>Add to cart</button>')
@@ -321,7 +291,7 @@ def gallery(p):
 
 
 def buybar(p):
-    return (f'<div class="buybar"><div class="n">{e(p["name"])}<br><span class="muted" data-price>{euro(p["formats"][0]["price"])}</span></div>'
+    return (f'<div class="buybar"><div class="n">{e(p["name"])}<br><span class="muted" data-price>{price(p["formats"][0]["id"])}</span></div>'
             f'<button type="button" class="cta caps" data-add>Add</button></div>')
 
 
@@ -331,9 +301,9 @@ def build_suit():
     pieces = "".join(f"<li>{e(x)}</li>" for x in PIECES)
     rows = "".join(f"<tr><td>{n}</td><td>{c}</td><td>{h}</td></tr>" for n, c, h in SIZES)
     jsonld = json.dumps({
-        "@context": "https://schema.org", "@type": "Product", "sku": NEGOTIATION_PRODUCT["id"], "name": p["name"],
+        "@context": "https://schema.org", "@type": "Product", "sku": NEGOTIATION_PRODUCT_ID, "name": p["name"],
         "description": p["lede"], "brand": {"@type": "Brand", "name": BRAND}, "image": IMG + "santa-tree.jpg",
-        "offers": {"@type": "Offer", "price": f'{p["formats"][0]["price"]:.2f}', "priceCurrency": "EUR", "availability": "https://schema.org/InStock"},
+        "offers": {"@type": "Offer", "price": price(kind="decimal"), "priceCurrency": "EUR", "availability": "https://schema.org/InStock"},
     }, ensure_ascii=False)
     body = f"""<script type="application/ld+json">{jsonld}</script>
 <section class="product">
@@ -348,8 +318,8 @@ def build_suit():
 </section>
 
 <section class="band">
-  <figure>{img("santa-closeup", "The velvet, the faux fur and the buckled belt, up close", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>Velvet and faux fur</span><span>{euro(120)}</span></figcaption></figure>
-  <figure>{img("santa-hallway", "The Deluxe suit worn full length", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>The Duo, two sets</span><span>{euro(204)}</span></figcaption></figure>
+  <figure>{img("santa-closeup", "The velvet, the faux fur and the buckled belt, up close", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>Velvet and faux fur</span><span>{price()}</span></figcaption></figure>
+  <figure>{img("santa-hallway", "The Deluxe suit worn full length", "(min-width: 900px) 50vw, 100vw")}<figcaption class="caps"><span>The Duo, two sets</span><span>{price("duo")}</span></figcaption></figure>
 </section>
 <p class="note">Thick velvet with a soft sheen, dense faux fur that doesn't shed, a gold-tone metal buckle.</p>
 
@@ -369,13 +339,13 @@ def build_suit():
 <section class="end">
   {img("santa-tree", "The Deluxe suit worn in front of a Christmas tree", "560px")}
   <h2>{e(p["name"])}</h2>
-  <div class="price">{euro(120)}, or {euro(204)} for the Duo</div>
+  <div class="price">{price()}, or {price("duo")} for the Duo</div>
   <a class="cta inline caps" href="#content">Pick your size</a>
   <p class="assure">{ASSURE}</p>
 </section>
 {buybar(p)}"""
     page("santa-suit.html", f"{p['name']} · {BRAND}",
-         f"Deluxe velvet Santa Claus suit, a complete 10-piece set: jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows, gift sack. {euro(120)}, free shipping.",
+         f"Deluxe velvet Santa Claus suit, a complete 10-piece set: jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows, gift sack. {price()}, free shipping.",
          body, current="santa-suit.html")
 
 
@@ -471,7 +441,7 @@ def build_catalogue():
         products[p["slug"]] = {
             "slug": p["slug"], "name": p["name"],
             "variants": [{"id": v["id"], "name": v["name"], "image": IMG + v["image"] + ".jpg"} for v in p["variants"]],
-            "formats": [{"id": f["id"], "name": f["name"], "price": f["price"]} for f in p["formats"]],
+            "formats": [{"id": f["id"], "name": f["name"], "price": price(f["id"], "number")} for f in p["formats"]],
         }
         for v in p["variants"]:
             for f in p["formats"]:
@@ -479,7 +449,7 @@ def build_catalogue():
                 option = v["name"] + (" · two sets" if duo else "")
                 query = f'?variant={v["id"]}' + ("&format=duo" if duo else "") if len(p["variants"]) > 1 or duo else ""
                 skus[f'{p["slug"]}.{v["id"]}.{f["id"]}'] = {
-                    "name": "The Deluxe Duo" if duo else p["name"], "option": option, "price": f["price"],
+                    "name": "The Deluxe Duo" if duo else p["name"], "option": option, "price": price(f["id"], "number"),
                     "image": IMG + v["image"] + "-800.jpg", "url": p["slug"] + ".html" + query,
                 }
     js = ("/* Generated by build.py: do not edit by hand. */\n"

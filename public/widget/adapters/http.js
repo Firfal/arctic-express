@@ -146,14 +146,16 @@ function toEvents(view) {
   let standingQuantity = 1;
   let standingOfferQuantity = null;
   let linkShown = false;
+  let paymentShown = false;
 
   for (const msg of messages) {
-    if (msg.kind === 'checkout_link') {
+    if (msg.role === 'system' && msg.kind === 'checkout_link') {
       if (dealOffer && !dealShown) { events.push(dealOffer); dealShown = true; }
       events.push(checkout(msg.id, msg.checkoutUrl));
       linkShown = true;
-    } else if (msg.kind === 'payment_confirmed') {
-      events.push({ id: msg.id, type: 'payment', status: 'paid', paidAt: msg.createdAt });
+    } else if (msg.role === 'system' && msg.kind === 'payment_confirmed') {
+      events.push({ id: msg.id, type: 'payment', status: 'paid', paidAt: msg.createdAt, receipt: msg.text });
+      paymentShown = true;
     } else if (msg.kind === 'offer' && msg.offer) {
       // Proposed contract extension (docs/widget.md): a price the server accepted, as data.
       events.push({
@@ -213,7 +215,7 @@ function toEvents(view) {
   if (deal && deal.checkoutUrl && !linkShown) events.push(checkout(`checkout:${deal.id}`, deal.checkoutUrl));
   // A deal whose payment link is not there yet (checkout still being created, or not configured).
   if (deal && !deal.checkoutUrl && !linkShown && deal.status !== 'paid') events.push(checkout(`checkout:${deal.id}:waiting`, null));
-  if (deal && deal.status === 'paid') events.push({ id: `paid:${deal.id}`, type: 'payment', status: 'paid', paidAt: deal.paidAt });
+  if (deal && deal.status === 'paid' && !paymentShown) events.push({ id: `paid:${deal.id}`, type: 'payment', status: 'paid', paidAt: deal.paidAt });
   return events;
 }
 

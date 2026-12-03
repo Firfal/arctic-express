@@ -34,14 +34,14 @@
 
 <section class="range">
   <header><h2>One suit, complete.</h2><a class="link caps" href="shop.html">The whole shop</a></header>
-  <div class="grid three"><a class="card" href="santa-suit.html"><div class="frame"><img src="assets/img/santa-tree.jpg" srcset="assets/img/santa-tree-800.jpg 800w, assets/img/santa-tree.jpg 854w" sizes="(min-width: 1100px) 33vw, 50vw" width="854" height="1067" alt="The Deluxe suit worn in front of a Christmas tree" loading="lazy" decoding="async"></div><div class="meta caps"><span>The Deluxe suit</span><span>€120</span></div><div class="sub">10-piece set, red velvet</div></a><a class="card" href="santa-suit.html?format=duo"><div class="frame"><img src="assets/img/santa-hallway.jpg" srcset="assets/img/santa-hallway-800.jpg 800w, assets/img/santa-hallway.jpg 1600w" sizes="(min-width: 1100px) 33vw, 50vw" width="1600" height="2397" alt="The Deluxe suit worn, with the gift sack" loading="lazy" decoding="async"></div><div class="meta caps"><span>The Duo</span><span>€204</span></div><div class="sub">Two sets, 15% less</div></a><a class="card" href="santa-suit.html#sizes"><div class="frame"><img src="assets/img/santa-armchair.jpg" srcset="assets/img/santa-armchair-800.jpg 800w, assets/img/santa-armchair.jpg 854w" sizes="(min-width: 1100px) 33vw, 50vw" width="854" height="1067" alt="The full suit worn, seated" loading="lazy" decoding="async"></div><div class="meta caps"><span>M to 3XL</span><span>Guide</span></div><div class="sub">Roomy cut, made to fit padding</div></a></div>
+  <div class="grid three"><a class="card" href="santa-suit.html"><div class="frame"><img src="assets/img/santa-tree.jpg" srcset="assets/img/santa-tree-800.jpg 800w, assets/img/santa-tree.jpg 854w" sizes="(min-width: 1100px) 33vw, 50vw" width="854" height="1067" alt="The Deluxe suit worn in front of a Christmas tree" loading="lazy" decoding="async"></div><div class="meta caps"><span>The Deluxe suit</span><span>{{price:santa-suit:solo}}</span></div><div class="sub">10-piece set, red velvet</div></a><a class="card" href="santa-suit.html?format=duo"><div class="frame"><img src="assets/img/santa-hallway.jpg" srcset="assets/img/santa-hallway-800.jpg 800w, assets/img/santa-hallway.jpg 1600w" sizes="(min-width: 1100px) 33vw, 50vw" width="1600" height="2397" alt="The Deluxe suit worn, with the gift sack" loading="lazy" decoding="async"></div><div class="meta caps"><span>The Duo</span><span>{{price:santa-suit:duo}}</span></div><div class="sub">Two sets, 15% less</div></a><a class="card" href="santa-suit.html#sizes"><div class="frame"><img src="assets/img/santa-armchair.jpg" srcset="assets/img/santa-armchair-800.jpg 800w, assets/img/santa-armchair.jpg 854w" sizes="(min-width: 1100px) 33vw, 50vw" width="854" height="1067" alt="The full suit worn, seated" loading="lazy" decoding="async"></div><div class="meta caps"><span>M to 3XL</span><span>Guide</span></div><div class="sub">Roomy cut, made to fit padding</div></a></div>
 </section>
 
 <section class="split flip">
   <div class="txt">
     <h2>Everything is<br>in the box.</h2>
     <p>Jacket, trousers, hat, belt, gloves, boot covers, beard, wig, eyebrows and a satin gift sack. Nothing else to buy: open it, put it on, ring the doorbell.</p>
-    <div class="more"><a class="link caps" href="santa-suit.html">The suit, €120</a></div>
+    <div class="more"><a class="link caps" href="santa-suit.html">The suit, {{price:santa-suit:solo}}</a></div>
   </div>
   <div class="img"><img src="assets/img/santa-armchair.jpg" srcset="assets/img/santa-armchair-800.jpg 800w, assets/img/santa-armchair.jpg 854w" sizes="(min-width: 900px) 40vw, 100vw" width="854" height="1067" alt="The full suit worn, from the hat to the boot covers" loading="lazy" decoding="async"></div>
 </section>
@@ -49,7 +49,7 @@
 <section class="split" style="padding-top:0">
   <div class="txt">
     <h2>One for you,<br>one for the stand-in.</h2>
-    <p>The Duo brings two complete sets, in the sizes you choose. €204 for both, 15% less. Handy for big families, schools and office parties.</p>
+    <p>The Duo brings two complete sets, in the sizes you choose. {{price:santa-suit:duo}} for both, 15% less. Handy for big families, schools and office parties.</p>
     <div class="more"><a class="cta inline caps" href="santa-suit.html?format=duo">Choose the Duo</a></div>
   </div>
   <div class="img"><img src="assets/img/santa-hallway.jpg" srcset="assets/img/santa-hallway-800.jpg 800w, assets/img/santa-hallway.jpg 1600w" sizes="(min-width: 900px) 40vw, 100vw" width="1600" height="2397" alt="The Deluxe suit worn, red sack in hand" loading="lazy" decoding="async"></div>
@@ -70,29 +70,5 @@
 </footer>
 <script src="assets/catalogue.js"></script>
 <script src="assets/site.js"></script>
-<script>
-/* Negotiation (issue #6): the chat bubble, installed like Crisp. */
-(function () {
-  var q = new URLSearchParams(location.search).get('platform');
-  try { if (q) sessionStorage.setItem('jc.platform', q); else q = sessionStorage.getItem('jc.platform'); } catch (e) {}
-  var base = (q || 'http://localhost:3000').replace(/\/$/, '');
-  window.NegotiationChatConfig = {
-    websiteId: 'store_demo',
-    apiUrl: base + '/api',
-    adapter: 'auto',
-    product: { id: 'prod_demo_down_parka', name: 'Deluxe Velvet Santa Claus Suit', priceCents: 12000, currency: 'EUR',
-               image: new URL('assets/img/santa-tree-800.jpg', location.href).href },
-    brand: { name: 'Joulu & Co.', color: '#b3121f', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
-    starters: ['I’ll take two suits if you cut me a deal.', 'I saw it cheaper somewhere else.', 'What’s your best price?']
-  };
-  var s = document.createElement('script');
-  s.src = base + '/widget/widget.js';
-  s.async = true;
-  document.body.appendChild(s);
-  document.addEventListener('click', function (e) {
-    if (e.target.closest('[data-negotiate]') && window.NegotiationChat) { e.preventDefault(); window.NegotiationChat.open(); }
-  });
-})();
-</script>
 </body>
 </html>
