@@ -185,7 +185,7 @@ function fillOffer(card, o) {
   form.append(field, el('button', 'btn', 'Send'));
   card.append(actions, form, el('p', 'offer-foot', 'Personalised price · No commitment until checkout'));
 
-  accept.onclick = () => send({ kind: 'accept', offerId: o.id, text: `That works for me. I'll take it at ${money(o.priceCents, cur)}${qty > 1 ? ` each for ${qty}` : ''}.` }).catch(() => {});
+  accept.onclick = () => send(acceptOfferInput(o)).catch(() => {});
   counter.onclick = () => { form.hidden = !form.hidden; if (!form.hidden) input.focus(); scrollDown(); };
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -194,6 +194,12 @@ function fillOffer(card, o) {
     form.hidden = true;
     send(offerInput(cents, qty)).catch(() => {});
   };
+}
+
+function acceptOfferInput(offer) {
+  const price = (offer.priceCents / 100).toFixed(2);
+  const quantity = offer.quantity || 1;
+  return { kind: 'accept', offerId: offer.id, text: `I accept €${price} per unit for ${quantity} units.` };
 }
 
 function offerInput(priceCents, quantity, message) {
@@ -657,10 +663,9 @@ const rpc = {
     const o = state.offer;
     if (state.checkout) return turnResult([]);
     reveal();
-    // The real API carries offers as chat text, so there may be no offer object to point at.
-    if (!o || o.status !== 'proposed') return send({ kind: 'accept', text: 'My user accepts your last offer. Please close the deal.' }, 'agent');
+    if (!o || o.status !== 'proposed' || o.by !== 'seller') throw new Error('There is no current seller offer to accept');
     if (p && p.offerId && p.offerId !== o.id) throw new Error('That offer is no longer the current one');
-    return send({ kind: 'accept', offerId: o.id, text: `Agreed at ${money(o.priceCents, o.currency)}${o.quantity > 1 ? ` each for ${o.quantity}` : ''}. I'll leave checkout to my buyer.` }, 'agent');
+    return send(acceptOfferInput(o), 'agent');
   },
   getCheckout: () => state.checkout,
   getPaymentStatus: () => state.payment,
