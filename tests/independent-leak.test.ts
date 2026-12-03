@@ -82,8 +82,38 @@ describe("public routes against a seeded database", () => {
     }
   });
 
-  // Issue #5 routes are real now (PR #15): checked below against the real behaviour.
-  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5);
+  // Issue #5 routes are real now (PR #15), issue #4 routes too (PR #18): checked below against the real behaviour.
+  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4);
+
+  describe("admin routes (issue #4, real since PR #18)", () => {
+    const putReq = (productId: string, body: unknown) =>
+      new Request(`http://localhost/api/admin/products/${productId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const ctx = (productId: string) => ({ params: Promise.resolve({ productId }) });
+    const rules = { productionCostCents: 3200, shippingCostCents: 600, minMarginCents: 1500 }; // floor 5300
+
+    it("GET /api/admin/products lists the three products (200) with no CORS header", async () => {
+      const { GET } = await import("@/app/api/admin/products/route");
+      const res = await GET();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const body = (await res.json()) as { products: { product: { id: string }; floorCents: number }[] };
+      expect(body.products).toHaveLength(3);
+    });
+
+    it("PUT /api/admin/products/[id]: below the floor is 400, unknown product is 404", async () => {
+      const { PUT } = await import("@/app/api/admin/products/[productId]/route");
+      const under = await PUT(putReq("prod_demo_base_layer", { rules, listPriceCents: 5299 }), ctx("prod_demo_base_layer"));
+      expect(under.status).toBe(400);
+      expect(await under.json()).toEqual({ error: { code: "bad_request", message: expect.any(String) } });
+      const unknown = await PUT(putReq("prod_nope", { rules, listPriceCents: 8900 }), ctx("prod_nope"));
+      expect(unknown.status).toBe(404);
+      expect(await unknown.json()).toEqual({ error: { code: "not_found", message: expect.any(String) } });
+    });
+  });
 
   describe("negotiation routes (issue #5, real since PR #15)", () => {
     type Handler = (req: Request, ctx: unknown) => Promise<Response>;
