@@ -9,6 +9,8 @@ export interface AuditEntry {
   buyerId: string;
   tool: BuyerToolName | "unknown";
   outcome: "ok" | "invalid" | "limited" | "unavailable";
+  /** Only on a successful start_negotiation: the id of the negotiation it created (#36). */
+  negotiationId?: string;
 }
 // Metadata only: no arguments, buyer text, prompts, URLs or raw errors.
 export function writeAudit(entry: AuditEntry): void {
@@ -40,7 +42,8 @@ export function readAudit(limit = 2000): AuditEntry[] {
         typeof value.buyerId === "string" &&
         typeof value.tool === "string" &&
         (value.phase === "attempt" || value.phase === "completed") &&
-        typeof value.outcome === "string"
+        typeof value.outcome === "string" &&
+        (value.negotiationId === undefined || typeof value.negotiationId === "string")
       ) {
         entries.push(value as AuditEntry);
       }

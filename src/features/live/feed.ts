@@ -20,6 +20,8 @@ export interface LiveAuditEntry {
   buyerId: string;
   tool: string;
   outcome: string;
+  /** Written on a successful start_negotiation. Older audit lines do not have it. */
+  negotiationId?: string;
 }
 
 export type LiveStatus = "open" | "awaiting_payment" | "paid" | "closed";
@@ -204,10 +206,10 @@ interface Call {
 
 /**
  * Which MCP calls belong to which negotiation. The audit trail records the
- * buyer connection and the tool, not the negotiation, so the link is made by
- * time: a successful `start_negotiation` is matched to the MCP negotiation
- * created right after it, and each other call of the same connection goes to
- * the negotiation that connection started last.
+ * buyer connection and the tool, not the negotiation, and names the negotiation only on a successful
+ * `start_negotiation`. Audit lines written before that field existed are
+ * matched by time, all starts taken in the order they happened. Each other
+ * call of the same connection goes to the negotiation it started last.
  */
 function auditByNegotiation(views: NegotiationView[], audit: LiveAuditEntry[]): Map<string, LiveEvent[]> {
   const result = new Map<string, LiveEvent[]>();
@@ -230,24 +232,43 @@ function auditByNegotiation(views: NegotiationView[], audit: LiveAuditEntry[]): 
     .filter((view) => view.negotiation.channel === "mcp")
     .map((view) => ({ id: view.negotiation.id, createdAt: Date.parse(view.negotiation.createdAt) }))
     .sort((a, b) => a.createdAt - b.createdAt);
-  const claimed = new Set<string>();
+  const mcpIds = new Set(mcp.map((n) => n.id));
 
   const buyers = [...byBuyer.entries()].map(([buyerId, list]) => ({
     buyerId,
     list: list.sort((a, b) => a.entry.at.localeCompare(b.entry.at)),
   }));
-  buyers.sort((a, b) => (a.list[0]?.entry.at ?? "").localeCompare(b.list[0]?.entry.at ?? ""));
+
+  // Every successful start, from every connection, in the order they happened.
+  const allStarts = [...calls.values()]
+    .filter((call) => call.entry.tool === "start_negotiation" && call.done && call.entry.outcome === "ok")
+    .sort((a, b) => a.entry.at.localeCompare(b.entry.at));
+  const owned = new Map<string, string>(); // callId -> negotiation id
+  const claimed = new Set<string>();
+  // The audit line names its negotiation: nothing to guess.
+  for (const call of allStarts) {
+    const id = call.entry.negotiationId;
+    if (id && mcpIds.has(id) && !claimed.has(id)) {
+      claimed.add(id);
+      owned.set(call.entry.callId, id);
+    }
+  }
+  // Older lines: the earliest negotiation not yet claimed, created right after the call.
+  for (const call of allStarts) {
+    if (owned.has(call.entry.callId) || call.entry.negotiationId) continue;
+    const at = Date.parse(call.entry.at);
+    const match = mcp.find((n) => !claimed.has(n.id) && n.createdAt >= at - 50 && n.createdAt <= at + 5000);
+    if (!match) continue;
+    claimed.add(match.id);
+    owned.set(call.entry.callId, match.id);
+  }
 
   for (const { buyerId, list } of buyers) {
     // The negotiations this connection started, in order.
     const starts: { at: string; negotiationId: string }[] = [];
     for (const call of list) {
-      if (call.entry.tool !== "start_negotiation" || !call.done || call.entry.outcome !== "ok") continue;
-      const at = Date.parse(call.entry.at);
-      const match = mcp.find((n) => !claimed.has(n.id) && n.createdAt >= at - 50 && n.createdAt <= at + 5000);
-      if (!match) continue;
-      claimed.add(match.id);
-      starts.push({ at: call.entry.at, negotiationId: match.id });
+      const negotiationId = owned.get(call.entry.callId);
+      if (negotiationId) starts.push({ at: call.entry.at, negotiationId });
     }
     const firstStart = starts[0];
     if (!firstStart) continue;

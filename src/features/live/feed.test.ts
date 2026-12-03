@@ -137,6 +137,26 @@ describe("buildLiveFeed", () => {
     expect(running).toMatchObject({ code: "send_message", running: true });
   });
 
+  it("uses the negotiation id written in the audit line, whatever the timing", () => {
+    // Created in the opposite order of the audited calls, 1 ms apart: time alone would swap them.
+    const a = view({ id: "neg_a", createdAt: T(1, 1), updatedAt: T(1, 1) });
+    const b = view({ id: "neg_b", createdAt: T(1, 2), updatedAt: T(1, 2) });
+    const start = (callId: string, buyerId: string, negotiationId: string): LiveAuditEntry[] => [
+      { at: T(1), callId, phase: "attempt", buyerId, tool: "start_negotiation", outcome: "unavailable" },
+      { at: T(1), callId, phase: "completed", buyerId, tool: "start_negotiation", outcome: "ok", negotiationId },
+    ];
+    const audit = [
+      ...start("b1", "buyer_b", "neg_b"),
+      ...start("a1", "buyer_a", "neg_a"),
+      ...call("a2", T(2), "get_checkout_link", "buyer_a"),
+      ...call("b2", T(3), "send_message", "buyer_b"),
+    ];
+    const feed = buildLiveFeed([b, a], audit, T(4));
+    const codes = (id: string) => events(feed.negotiations.find((n) => n.id === id)!.items).map((e) => e.code);
+    expect(codes("neg_a")).toEqual([null, "start_negotiation", "get_checkout_link"]);
+    expect(codes("neg_b")).toEqual([null, "start_negotiation", "send_message"]);
+  });
+
   it("shows nothing from the audit trail when no negotiation matches it", () => {
     const feed = buildLiveFeed([view({ createdAt: T(50), updatedAt: T(50) })], call("c1", T(1), "start_negotiation"), T(51));
     expect(feed.negotiations[0]?.items).toEqual([]);
