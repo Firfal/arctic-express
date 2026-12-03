@@ -72,7 +72,26 @@ Voice agent, test arena with many buyer agents, auctions, group buying, a full p
 - Official TypeScript SDKs for Creem, Keenable, Anthropic and MCP.
 - Tests with Vitest.
 - Hosting on AWS (a sponsor). Deployment is its own task; until then, a tunnel exposes the local webhook.
-- Shared types and API shapes live in one contract file. Read it before writing code that crosses a boundary.
+- Shared types and API shapes live in one contract file, `src/lib/contract.ts`, explained in `docs/CONTRACT.md`. Read it before writing code that crosses a boundary.
+- Next.js is version 16. Its APIs differ from older versions: read the guide you need in `node_modules/next/dist/docs/` before writing a route or a page, rather than relying on memory.
+
+## Structure
+
+```
+src/lib/          foundation (#11): contract.ts, admin-contract.ts, pricing/ (the floor), db/ (SQLite)
+src/features/     one folder per feature issue: market (#2), daily-pricing (#3), admin (#4),
+                  negotiation (#5), widget (#6), agent-access (#7), checkout (#8)
+src/app/api/      routes, one folder per owner
+src/app/store/    demo store page (#6)
+src/app/admin/    admin dashboard (#4); admin/report/ is the daily report (#3)
+public/widget/    the widget loader script (#6)
+tests/            foundation tests; each feature keeps its tests next to its code
+docs/             CONTRACT.md (contract and ownership table), ACCESS.md (services and keys)
+```
+
+Commands: `npm install`, `npm run db:seed`, `npm run dev`, then `npm test`, `npm run typecheck` and `npm run lint` before every pull request.
+
+The floor in code: buyer-facing folders (negotiation, widget, agent-access, checkout, the store page) get a verdict from `judgeOffer` in `src/lib/pricing/guard.ts` and never import `pricing/floor`, `pricing/rules` or `admin-contract`. ESLint enforces it, and the database refuses a deal or a list price under the floor.
 
 ## Working together without collisions
 
@@ -80,7 +99,7 @@ Several people and their agents work in this repo at the same time. These rules 
 
 - **Announce before you start.** Add the `in progress` label to the issue and comment: who is taking it (person and agent), the branch name, and the folders you will touch. If an issue is already `in progress`, do not work on it.
 - **One branch per issue**, named `issue-<number>-<slug>`. Open a pull request to `main`. Never push to `main` directly.
-- **Stay in your folders.** Each issue owns its folders (see the ownership table in the contract file). Do not edit another issue's folder.
+- **Stay in your folders.** Each issue owns its folders (see the ownership table in `docs/CONTRACT.md`). Do not edit another issue's folder.
 - **The contract is shared.** To change a shared type or route shape, comment on the issue of whoever is affected first, then change it in a small pull request of its own.
 - **Report when done.** Comment with what was built, how to run it and what is left, then let the pull request close the issue.
 - **Tests come from a second agent.** After a task, a different agent (Opus) writes and runs the tests from the issue's acceptance criteria and posts the result on the issue. The builder fixes what fails.
