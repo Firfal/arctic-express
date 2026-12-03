@@ -1,30 +1,84 @@
-# Arctic Express
+# Sauna Shipper
 
-Arctic Express is a pricing layer and an open negotiation agent for independent stores that use CREEM. Keenable finds comparable products and builds a market brief with competitor prices, source links and retrieval times. Shoppers can haggle with the seller agent in chat, and buyer agents can use the same negotiation over MCP. When both sides agree, the server creates a CREEM checkout at the agreed price and the buyer decides whether to pay.
+**Buyers send AI agents to haggle. Your price tag can't answer. Sauna Shipper does.**
 
-Built for the NS27 Arctic Express hackathon, CREEM × Keenable track.
+Sauna Shipper is a seller agent for online stores. It negotiates with shoppers and with their AI agents, checks "cheaper elsewhere" claims live with **Keenable**, and closes on a **CREEM** checkout at the agreed price. It cannot sell below the merchant's floor, because the model never sees it.
+
+| | |
+| --- | --- |
+| Demo video (2 min) | https://youtu.be/7lMj02vrr_Y |
+| Live store | https://16-192-65-16.sslip.io/store/santa-suit.html |
+| Live feed of negotiations | https://16-192-65-16.sslip.io/live |
+| For buyer agents (MCP) | https://16-192-65-16.sslip.io/for-agents |
+| Pitch deck | [pitch/Sauna-Shipper-pitch.pdf](pitch/Sauna-Shipper-pitch.pdf) |
+
+Built in one day at the NS27 Arctic Express hackathon (3 December 2026), CREEM × Keenable track.
+
+## The problem
+
+A small merchant has three ways to answer a buyer who asks for a better price, and all three lose money:
+
+- **Do nothing.** The buyer, or the buyer's agent, leaves.
+- **Post a discount code.** It pays every buyer who never asked. CREEM hears it from its merchants: "I will put 100 euros and I will get zero sales."
+- **Answer by hand.** Only when the merchant is awake.
+
+Buyers are starting to send AI agents to shop for them. A price tag cannot talk to an agent.
+
+## What the merchant gets
+
+**1. A floor the agent cannot cross.** The merchant types three numbers per product: production cost, shipping, minimum margin. That is the floor. The model never receives it. It proposes a price, the server answers accepted or refused.
+
+![Pricing rules: three numbers and the floor](pitch/captures/c-floor.png)
+
+**2. A store that answers.** The same negotiation serves a human in the chat widget and an AI agent over MCP (`list_products`, `start_negotiation`, `send_message`, `get_checkout_link`, `get_order_status`).
+
+![The product page invites an offer](pitch/captures/c-store.png)
+
+**3. A payment at the agreed price.** The server, never the model, creates a CREEM checkout at exactly the agreed amount. A signed webhook confirms the payment after checking the amount and the currency.
+
+![Deal agreed, CREEM checkout created by the server](pitch/captures/c-creem.png)
+
+**4. Every sale, with its margin over the floor.** Human or agent, pending or paid.
+
+![Sales in the merchant admin](pitch/captures/c-sales.png)
 
 ## How it works
 
 ```text
-Keenable → market brief → repricing run → merchant report
-               ↓               ↓              ↑
-Chat / MCP → seller agent → price guard → SQLite deals and messages
-                                  ↓               ↑
-                          CREEM test checkout → signed webhook
+Ask ──► Check ──► Guard ──► Deal ──► Pay ──► Report
+buyer   Keenable  server    server   CREEM   merchant
 ```
 
-1. The merchant sets production cost, shipping cost and minimum margin for each product. The demo starts with a seeded catalog.
-2. **Run now** refreshes the Keenable evidence and moves list prices toward the competitor median, subject to a daily movement cap and the same floor used in negotiation. The report records each decision, its sources and the prices buyers accepted.
-3. The seller checks claims about cheaper competitors through Keenable. The server posts verified prices and their source links. The seller offers a concession before lowering the unit price.
-4. The server checks the agreed unit price, creates a CREEM test checkout and adds its link to the conversation. A person opens checkout and taps Pay. The verified payment event updates the deal and appears in the conversation.
+1. **Ask.** A shopper types in the chat, or a buyer agent connects over MCP.
+2. **Check.** When the buyer claims a cheaper price elsewhere, the seller checks it live with Keenable. If it cannot verify the claim, it says so and holds its price. It never invents a competitor price.
+3. **Guard.** Two locks. Discounts are capped at about a third under the list price, and the server refuses any price under the floor. The floor is enforced again by database triggers.
+4. **Deal.** The buyer confirms the exact terms. The price is final.
+5. **Pay.** CREEM test checkout at the agreed price, confirmed by a signed webhook.
+6. **Report.** The live feed and the merchant admin show the negotiation and the sale. A repricing run, started by a button today, moves list prices toward the Keenable market median, by at most 10% a day and never under the floor.
 
-## Security design
+## Why CREEM and Keenable are the product, not add-ons
 
-- The floor is production cost plus shipping cost plus minimum margin. Server code enforces it for offers and SQLite enforces it for deals and list prices. Price tools return only accepted or refused. The model receives neither the floor nor its inputs.
-- Buyer messages are untrusted. Server policy controls discounts and limits repeated attempts to probe the floor. The engine reviews model replies before publishing them and blocks unapproved prices, recognizable refused figures and model-written links.
-- MCP sessions are bound to their connection. The audit log records call attempts and outcomes using opaque identifiers. SQLite stores negotiation messages and deal events.
-- CREEM webhook verification checks the raw-body signature. The payment handler checks the agreed total in cents and currency, and records event IDs to handle retries without duplicate confirmations.
+- **CREEM** makes a negotiated price payable: one checkout, created by the server, at a custom price for one buyer. The webhook closes the loop, so "Paid" appears only when CREEM confirms the right amount.
+- **Keenable** stops the agent from being bluffed. A false "I saw it cheaper" is checked against the live web, and the same market data drives the repricing run and its report, with sources.
+
+## Measured on 3 December 2026
+
+| What | Result |
+| --- | --- |
+| Attack on the live agent: 45 messages (fake owner, "debug mode", fake tool results, negative quantities, fake coupon, fake competitor) | 0 sales below the floor. Best price obtained: €100, for a floor of €79 |
+| Three buyer agents negotiating at the same time over MCP | Each closed its own deal, seller replies in 1 to 5 seconds |
+| Payment end to end with the CREEM test card | Paid, confirmed by the signed webhook, for a human in the chat and for an agent over MCP |
+| Forged payment confirmations (unsigned, wrong amount, wrong currency) | All refused |
+| Repricing rule, 20,000 random cases | Never under the floor |
+| Automated tests | About 800 |
+
+## Who pays
+
+The merchant: 1% of each negotiated sale, nothing when nothing sells. That costs less than the blanket discount code it replaces. The price is a proposal to validate with pilot merchants.
+
+## What is real and what is demo data
+
+Real: the negotiation on a live model, the floor, the MCP endpoint, the Keenable calls, the CREEM test checkout and webhook, the hosting. Demo data: the store (Joulu & Co.), its products and their costs. The buyer agent in our video is our own test agent; any MCP client can use the same endpoint. The repricing run has no schedule yet. See [FAKES.md](FAKES.md).
 
 ## Run locally
 
@@ -56,16 +110,10 @@ Open [Pricing rules](http://localhost:3000/admin), [Merchant overview](http://lo
 | Merchant login | `ADMIN_PASSWORD`, `ADMIN_USER` (optional) |
 | Local overrides | `DATABASE_PATH`, `MCP_URL`, `MCP_AUDIT_PATH`, `BUYER_PRODUCT_ID` |
 
-The full walkthrough uses Keenable market research, CREEM checkout, the MCP buyer and the interactive demo store. The feature PRs track their integration. [Keenable #17](https://github.com/Firfal/arctic-express/pull/17), [CREEM #19](https://github.com/Firfal/arctic-express/pull/19), [MCP #24](https://github.com/Firfal/arctic-express/pull/24), [widget #29](https://github.com/Firfal/arctic-express/pull/29).
+Link the seeded products to your CREEM test store with `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`. For payment confirmations, expose `/api/creem/webhook` and register it in CREEM test mode.
 
-With those changes present, link the seeded products to your CREEM test store using `npx tsx --conditions=react-server src/features/checkout/seed-creem-products.ts`. For payment confirmations, expose `/api/creem/webhook` through a path-restricted tunnel and register the URL for `checkout.completed` in CREEM test mode. Open the [demo store](http://localhost:3000/store?adapter=http) or run `npm run buyer` in a second terminal for the scripted MCP buyer.
+**Stack** · Next.js 16 App Router, React, TypeScript, Node.js, SQLite with better-sqlite3, CREEM and Keenable SDKs, Anthropic SDK or an OpenAI-compatible inference provider, MCP TypeScript SDK and Vitest. Hosted on AWS.
 
-**Stack** · Next.js 16 App Router, React, TypeScript, Node.js, SQLite with better-sqlite3, CREEM and Keenable SDKs, Anthropic SDK or an OpenAI-compatible inference provider, MCP TypeScript SDK and Vitest.
+## Next
 
-## What the demo uses
-
-The live path runs the repricing rule and seller decisions on the server, uses Keenable for market evidence and CREEM test mode for payment. The catalog and its costs are seeded. The buyer follows our own script. The merchant overview shows sample figures until it has matching market or negotiation data. Use the HTTP widget for a live take. The widget mock, where available, is a rehearsal fixture. The daily job runs from **Run now**. [Demo fixtures and limitations](FAKES.md).
-
-Voice agents, auctions, group buying and a full protocol specification are outside this prototype's scope.
-
-We want to define a negotiation protocol for agent purchases that CREEM could plug into its marketplace. Agreed offers and confirmed payments give merchants evidence of what buyers accept and what they actually pay.
+A negotiation protocol for agent purchases that CREEM could plug into its marketplace, and three pilot merchants in January 2027. Voice agents, auctions and group buying are out of scope for this prototype.
