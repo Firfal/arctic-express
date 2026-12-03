@@ -4,10 +4,13 @@ Everything faked for the hackathon demo, so we can answer "is this live?" honest
 
 ## Faked in the code
 
-No code yet, so nothing faked yet. Add a row every time you fake something.
+Add a row every time you fake something.
 
 | What's faked | How | How we'd make it real |
 |---|---|---|
+| Seller side of the chat, when the widget runs with `adapter: "mock"` | `public/widget/adapters/mock.js`: scripted replies, sample competitor rows (example.com links), a made-up floor in the browser. The chat header shows a "mock" tag. | Set `adapter: "http"` (the default) once the negotiation API of #5 answers the routes in `docs/widget.md` |
+| Checkout and "paid", on the mock adapter only | `public/widget/mock-checkout.html`, a page with a "simulate payment" button | Creem checkout and webhook (#8) through the `checkout` and `payment` events |
+| Buyer agent on the demo store page | Fixed lines in `public/demo-store/index.html`, driving the real agent API (`window.NegotiationChat`) | Our buyer agent over MCP (#7), or a third-party agent over WebMCP |
 
 ## Probably faked (to confirm when built)
 
