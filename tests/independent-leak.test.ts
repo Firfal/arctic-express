@@ -90,9 +90,8 @@ describe("public routes against a seeded database", () => {
   // Issue #3 routes are real since PR #22: checked below too.
   // Issue #2 routes are real with PR #17: checked below too.
   // Issue #8 (Creem webhook) is real with PR #19: checked in tests/independent-checkout.test.ts.
-  const stubs = API_ROUTES.filter(
-    (r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4 && r.issue !== 3 && r.issue !== 2 && r.issue !== 8,
-  );
+  const implementedIssues = new Set([11, 5, 4, 3, 2, 8, 7]);
+  const stubs = API_ROUTES.filter((r) => !implementedIssues.has(r.issue));
 
   describe("market routes (issue #2, real with PR #17)", () => {
     it("GET /api/market-briefs/[productId] answers 200 with brief null for an unknown product, no CORS header", async () => {
@@ -281,7 +280,59 @@ describe("public routes against a seeded database", () => {
       expect(view.view.messages).toEqual([]);
     });
   });
-  it.each(stubs.flatMap((r) => r.methods.map((m) => [m, r.path, r.issue] as const)))(
+  describe("MCP route (issue #7, real with PR #24)", () => {
+    const url = "http://localhost/api/mcp";
+    const initialize = (POST: (request: Request) => Promise<Response>) =>
+      POST(new Request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "route-test", version: "1" } },
+        }),
+      }));
+
+    it("GET requires an initialized MCP session", async () => {
+      const { GET } = await import("@/app/api/mcp/route");
+      const res = await GET(new Request(url, { headers: { accept: "text/event-stream" } }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32000, message: "Initialize an MCP session first." },
+      });
+    });
+
+    it("POST initializes an MCP session", async () => {
+      const { POST, DELETE } = await import("@/app/api/mcp/route");
+      const res = await initialize(POST);
+      expect(res.status).toBe(200);
+      const sessionId = res.headers.get("mcp-session-id");
+      expect(sessionId).toBeTruthy();
+      expect(await res.json()).toMatchObject({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { protocolVersion: "2025-03-26", capabilities: { tools: expect.any(Object) } },
+      });
+      await DELETE(new Request(url, { method: "DELETE", headers: { "mcp-session-id": sessionId! } }));
+    });
+
+    it("DELETE terminates an MCP session", async () => {
+      const { POST, GET, DELETE } = await import("@/app/api/mcp/route");
+      const initialized = await initialize(POST);
+      const sessionId = initialized.headers.get("mcp-session-id");
+      expect(sessionId).toBeTruthy();
+      const headers = { "mcp-session-id": sessionId!, accept: "text/event-stream" };
+      expect((await DELETE(new Request(url, { method: "DELETE", headers }))).status).toBe(200);
+      const res = await GET(new Request(url, { headers }));
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { message: "Unknown or expired MCP session." } });
+    });
+  });
+
+  if (stubs.length > 0) it.each(stubs.flatMap((r) => r.methods.map((m) => [m, r.path, r.issue] as const)))(
     "%s %s is a 501 stub that names issue #%i",
     async (method, path, issue) => {
       const mod = (await import(/* @vite-ignore */ join(ROOT, "src/app", path, "route.ts"))) as Record<

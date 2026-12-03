@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:seed": "tsx --conditions=react-server src/lib/db/seed.ts",
-    "db:reset": "tsx --conditions=react-server src/lib/db/seed.ts --reset"
+    "db:reset": "tsx --conditions=react-server src/lib/db/seed.ts --reset",
+    "buyer": "tsx src/features/agent-access/buyer.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
