@@ -54,6 +54,41 @@ function mentionsCompetitor(text, brief) {
   });
 }
 
+// Offers, until the contract carries them as data (docs/widget.md, proposal 1).
+//
+// The engine refuses any seller reply that quotes an amount the server did not
+// accept (reviewSellerText in src/features/negotiation/policy.ts). So an amount
+// under the list price in a seller message is a price the buyer can really have,
+// and the widget may show it as an offer card. Besides accepted prices, a reply
+// may only quote competitor prices, savings and order totals; those are filtered
+// out here: savings fall under half the list price, totals reach it or exceed it,
+// and competitor prices are the ones named in the market brief.
+// The card decides nothing: "Accept" sends a sentence, and the server closes the
+// deal or not.
+const AMOUNT = /(?:€|\bEUR|\beuros?)\s?(\d[\d.,]*)|(\d[\d.,]*)\s?(?:€|EUR\b|euros?\b)/gi;
+function toCents(raw) {
+  let t = raw.replace(/[.,]+$/, '');
+  if (/[.,]\d{1,2}$/.test(t)) {
+    const i = Math.max(t.lastIndexOf('.'), t.lastIndexOf(','));
+    t = `${t.slice(0, i).replace(/[.,]/g, '')}.${t.slice(i + 1)}`;
+  } else t = t.replace(/[.,]/g, '');
+  const n = Math.round(parseFloat(t) * 100);
+  return Number.isFinite(n) ? n : null;
+}
+function inferOffer(text, product, brief) {
+  const list = product.listPriceCents;
+  const competitor = new Set(brief ? brief.competitorPrices.map((c) => c.priceCents) : []);
+  const prices = [];
+  for (const match of text.matchAll(AMOUNT)) {
+    const cents = toCents(match[1] || match[2] || '');
+    if (cents && cents < list && cents * 2 > list && !competitor.has(cents)) prices.push(cents);
+  }
+  if (!prices.length) return null;
+  const q = /\b(?:for|x|×)\s?(\d{1,3})\b(?!\s?(?:€|eur|days?|hours?|%))|\b(\d{1,3})\s?(?:units?|pieces?|pcs|items?)\b/i.exec(text);
+  const quantity = q ? Math.max(1, parseInt(q[1] || q[2], 10)) : 1;
+  return { unitPriceCents: Math.min(...prices), quantity };
+}
+
 function marketEvent(id, all) {
   // One row per seller and price: a brief can list the same offer more than once.
   const seenRows = new Set();
@@ -128,6 +163,17 @@ function toEvents(view) {
         if (m.echoed.has(msg.id)) ev.clientId = m.echoed.get(msg.id);
       }
       events.push(ev);
+      const inferred = msg.role === 'seller' && !deal && inferOffer(msg.text, product, m.brief);
+      if (inferred) {
+        events.push({
+          id: `offer:${msg.id}`, type: 'offer',
+          offer: {
+            id: `offer:${msg.id}`, by: 'seller', status: 'proposed', inferred: true,
+            listPriceCents: product.listPriceCents, priceCents: inferred.unitPriceCents,
+            quantity: inferred.quantity, currency: product.currency, concessions: []
+          }
+        });
+      }
       // Until evidence arrives as data: when the seller names a competitor from
       // the Keenable brief, show the brief's prices and source links once.
       if (msg.role === 'seller' && m.brief && !m.briefShown && mentionsCompetitor(msg.text, m.brief)) {
