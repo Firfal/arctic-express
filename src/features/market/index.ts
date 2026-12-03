@@ -1,11 +1,12 @@
 import "server-only";
-import type { MarketService, Product } from "@/lib/contract";
+import type { CheckCompetitorClaimInput, CompetitorClaimResult, MarketService, Product } from "@/lib/contract";
 import { getProduct } from "@/lib/db/products";
-import { createBriefLookup, verifyCompetitor } from "./brief";
+import { competitorLookup, createBriefLookup, verifyCompetitor, type ClaimLookupFailure } from "./brief";
 import { MarketInputError, readStoreCatalog } from "./catalog";
 import type { BriefProduct, MarketBriefDetails } from "./types";
 
 export { MarketInputError };
+export type { ClaimLookupFailure };
 export type { BriefProduct, MarketBriefDetails, PriceTrend, TrendProvider } from "./types";
 
 const briefs = createBriefLookup();
@@ -33,8 +34,15 @@ export const refreshMarketBrief = async (id: string): Promise<MarketBriefDetails
   return briefs.get(briefProduct(product), true);
 };
 
-export const checkCompetitorClaim: MarketService["checkCompetitorClaim"] = async (id, input) => {
+export const getCachedMarketBrief = (id: string) => briefs.readResolved(id);
+
+export const describeCompetitorLookup = (product: Product, input: CheckCompetitorClaimInput) =>
+  competitorLookup(briefProduct(product), input);
+
+export async function checkCompetitorClaim(
+  id: string, input: CheckCompetitorClaimInput, reportFailure?: (reason: ClaimLookupFailure) => void,
+): Promise<CompetitorClaimResult> {
   const product = getProduct(id);
   if (!product) return { found: false };
-  return verifyCompetitor(briefProduct(product), input);
-};
+  return verifyCompetitor(briefProduct(product), input, reportFailure);
+}

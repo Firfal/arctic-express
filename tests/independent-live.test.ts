@@ -355,10 +355,10 @@ describe("read-only", () => {
 });
 
 describe("rendering safety (source level: no HTML injection path)", () => {
-  it("LiveFeed renders text only, and links only from the server-built link field", () => {
+  it("LiveFeed renders text only, and links only from server-built citation fields", () => {
     const src = readFileSync(join(ROOT, "src/features/live/LiveFeed.tsx"), "utf8");
     expect(src).not.toMatch(/dangerouslySetInnerHTML|innerHTML|eval\(|new Function/);
-    expect([...src.matchAll(/href=\{([^}]+)\}/g)].map((m) => m[1])).toEqual(["item.link.url"]);
+    expect([...src.matchAll(/href=\{([^}]+)\}/g)].map((m) => m[1])).toEqual(["source.sourceUrl", "item.link.url"]);
     expect(src).toMatch(/rel="noreferrer"/);
   });
 
