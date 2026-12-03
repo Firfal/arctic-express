@@ -13,6 +13,9 @@ const buyerFacing = [
   "src/app/api/mcp/**",
   "src/app/api/creem/**",
   "src/app/store/**",
+  "src/features/live/**",
+  "src/app/live/**",
+  "src/app/api/live/**",
 ];
 
 const eslintConfig = defineConfig([

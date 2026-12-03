@@ -80,6 +80,7 @@ export function createAgentAccess(options: Options = {}) {
           starts++;
           const view = await engine.startNegotiation({ productId: input.productId, buyerLabel: input.buyerLabel, buyerKind: "agent", channel: "mcp" });
           owned.set(view.negotiation.id, { messages: 0, clientIds: new Set() });
+          entry.negotiationId = view.negotiation.id;
           value = { sessionId: view.negotiation.id, view };
         } else if ("sessionId" in input) {
           const state = owned.get(input.sessionId);
