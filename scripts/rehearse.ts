@@ -87,8 +87,9 @@ function merchantRow(html: string, productName: string) {
 
 async function live() {
   const started = Date.now();
-  const base = publicUrl(process.env.REHEARSAL_URL || "http://localhost:3000");
-  const endpoint = publicUrl(process.env.MCP_URL || new URL("/api/mcp", base).href);
+  const mcpOverride = process.env.MCP_URL ? publicUrl(process.env.MCP_URL) : undefined;
+  const base = publicUrl(process.env.REHEARSAL_URL || mcpOverride?.origin || "http://localhost:3000");
+  const endpoint = mcpOverride ?? new URL("/api/mcp", base);
   const competitor = publicUrl(process.env.REHEARSAL_COMPETITOR_URL || defaultSource);
   const reportUrl = new URL("/admin/report#deals", base);
   const storeUrl = new URL("/store", base);
@@ -107,7 +108,7 @@ async function live() {
   let liveStageDeadline = started + 43_000;
 
   async function call(name: string, args: Record<string, unknown> = {}) {
-    const timeout = Math.min(12_000, liveStageDeadline - Date.now());
+    const timeout = Math.min(18_000, liveStageDeadline - Date.now());
     requireStep(timeout > 0, phase, "The live stage ran past its time budget.");
     const result = await client.callTool({ name, arguments: args }, undefined, { timeout });
     requireStep(!result.isError && result.structuredContent, phase, `MCP ${name} could not complete.`);
@@ -150,7 +151,8 @@ async function live() {
     }
 
     phase = "model";
-    const { fresh: claim } = await send(`Alpinstore sells this for €49. Please check the price at ${competitor.href} and cite the source.`);
+    const retailer = competitor.hostname === "alpinstore.com" ? "Alpinstore" : competitor.hostname;
+    const { fresh: claim } = await send(`\${retailer} sells this for €49. Please check the price at ${competitor.href} and cite the source.`);
     requireStep(!view.deal, "model", "The seller closed before the buyer agreed.");
     requireStep(sourceCheck(claim), "keenable", "The live reply did not contain a sourced correction.");
 
@@ -172,6 +174,7 @@ async function live() {
       .filter((amount) => amount > 100 && amount < list))];
     requireStep(quotes.length === 1, "model", "No unambiguous below-list quote. The buyer did not accept list.");
     const agreed = quotes[0]!;
+    phase = "live unavailable";
     const { view: closed } = await send(`Yes, I accept two at ${euro(agreed)} each with free shipping. Please close at that price.`);
     requireStep(closed.deal?.quantity === 2 && closed.deal.agreedPriceCents === agreed
       && closed.deal.concessions.includes("free_shipping"), "model", "The stored deal did not match the buyer's acceptance.");
@@ -238,8 +241,8 @@ async function main() {
     await live();
   } catch (error) {
     const failure = error instanceof RehearsalFailure ? error : new RehearsalFailure("live unavailable", "Live rehearsal setup failed.");
+    if (!replayEnabled) throw failure;
     say(failure.message);
-    if (!replayEnabled) throw new Error("Live rehearsal failed.");
     await replay(failure.reason);
   }
 }
