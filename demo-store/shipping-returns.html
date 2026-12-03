@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipping &amp; returns · Joulu &amp; Co.</title>
+<meta name="description" content="Free EU shipping in 7 to 12 business days, 14-day returns: the Joulu &amp; Co. terms.">
+<meta property="og:title" content="Shipping &amp; returns · Joulu &amp; Co.">
+<meta property="og:description" content="Free EU shipping in 7 to 12 business days, 14-day returns: the Joulu &amp; Co. terms.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/img/scene-tree.jpg">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/hedvig-letters-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="announce caps">Free EU shipping · Delivered before Christmas · Price negotiable</div>
+<header class="top">
+  <nav class="left caps" aria-label="Main navigation"><a href="shop.html">Shop</a><a href="santa-suit.html">The Suit</a><a href="santa-suit.html#sizes">Size guide</a></nav>
+  <a class="wordmark" href="index.html" aria-label="Joulu &amp; Co., home">Joulu &amp; Co.</a>
+  <a class="right caps" href="cart.html">Cart (<span data-cart-count>0</span>)</a>
+</header>
+
+<main id="content">
+<article class="page">
+<h1>Shipping &amp; returns</h1>
+<p class="intro">Shipping is free across the EU. You have 14 days to change your mind.</p>
+<h2>Shipping</h2>
+<table><tr><th>Destination</th><th>Delivery time</th><th>Price</th></tr>
+<tr><td>European Union</td><td>7 to 12 business days</td><td>Free</td></tr></table>
+<p>Delivery time starts when your order is confirmed. You get an email with the tracking number when it ships.</p>
+<p>If a parcel hasn't arrived within the stated time, write to us: we track it down, send another one or refund you.</p>
+<h2>Returns</h2>
+<p>You have 14 days after delivery to tell us you want to send an item back, without giving a reason. This is your right of withdrawal.</p>
+<ul><li>Email us at <span class="tbc">[to fill in: contact email address]</span> with your order number.</li>
+<li>Send the item back, unused and in its packaging, within 14 days of your request.</li>
+<li>We refund the price you paid within 14 days of your request; we may wait until we receive the item or proof that it was shipped.</li></ul>
+<p>Return shipping costs: <span class="tbc">[to fill in: paid by the customer or by the store]</span>. Return address: <span class="tbc">[to fill in: address]</span>.</p>
+<h2>Damaged or faulty item</h2>
+<p>Send a photo to <span class="tbc">[to fill in: contact email address]</span>. We replace or refund the item, at no cost to you.</p>
+<p>Every item is covered by the EU legal guarantee of conformity for two years from delivery.</p>
+</article>
+</main>
+
+<footer class="foot caps">
+  <div class="in">
+    <span>Joulu &amp; Co.</span>
+    <nav aria-label="Information"><a href="shipping-returns.html">Shipping &amp; returns</a><a href="terms.html">Terms of sale</a><a href="legal-notice.html">Legal notice</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a></nav>
+  </div>
+</footer>
+<script src="assets/catalogue.js"></script>
+<script src="assets/site.js"></script>
+<script>
+/* Negotiation (issue #6): the chat bubble, installed like Crisp. */
+(function () {
+  var q = new URLSearchParams(location.search).get('platform');
+  try { if (q) sessionStorage.setItem('jc.platform', q); else q = sessionStorage.getItem('jc.platform'); } catch (e) {}
+  var base = (q || 'http://localhost:3000').replace(/\/$/, '');
+  window.NegotiationChatConfig = {
+    websiteId: 'store_demo',
+    apiUrl: base + '/api',
+    adapter: 'auto',
+    product: { id: 'prod_demo_down_parka', name: 'Deluxe Velvet Santa Claus Suit', priceCents: 12000, currency: 'EUR',
+               image: new URL('assets/img/santa-tree-800.jpg', location.href).href },
+    brand: { name: 'Joulu & Co.', color: '#b3121f', tagline: 'Not sure about the price? Make an offer.', placeholder: 'Your offer or your question…' },
+    starters: ['I’ll take two suits if you cut me a deal.', 'I saw it cheaper somewhere else.', 'What’s your best price?']
+  };
+  var s = document.createElement('script');
+  s.src = base + '/widget/widget.js';
+  s.async = true;
+  document.body.appendChild(s);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-negotiate]') && window.NegotiationChat) { e.preventDefault(); window.NegotiationChat.open(); }
+  });
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 import * as contract from "@/lib/contract";
 import { API_ROUTES, NEGOTIATION_TOOLS, type VerdictToolResult } from "@/lib/contract";
 
@@ -76,18 +80,60 @@ describe("public routes against a seeded database", () => {
     for (const p of body.products) expect(Object.keys(p).sort()).toEqual(allowed);
     const text = JSON.stringify(body);
     expect(text).not.toMatch(/cost|margin|floor/i);
-    // The demo floors (5300, 10500, 22000) and costs must not appear anywhere.
-    for (const n of [5300, 10500, 22000, 3200, 6800, 14500, 1500, 2500, 6000]) {
+    // The demo floors (5300, 10500, 7900) and costs must not appear anywhere.
+    for (const n of [5300, 10500, 7900, 3200, 6800, 5400, 1600, 2500]) {
       expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
     }
   });
 
   // Issue #5 routes are real now (PR #15), issue #4 routes too (PR #18): checked below against the real behaviour.
   // Issue #3 routes are real since PR #22: checked below too.
-  const stubs = API_ROUTES.filter((r) => r.issue !== 11 && r.issue !== 5 && r.issue !== 4 && r.issue !== 3);
+  // Issue #2 routes are real with PR #17: checked below too.
+  // Issue #8 (Creem webhook) is real with PR #19: checked in tests/independent-checkout.test.ts.
+  const implementedIssues = new Set([11, 5, 4, 3, 2, 8, 7]);
+  const stubs = API_ROUTES.filter((r) => !implementedIssues.has(r.issue));
+
+  describe("market routes (issue #2, real with PR #17)", () => {
+    it("GET /api/market-briefs/[productId] answers 200 with brief null for an unknown product, no CORS header", async () => {
+      const { GET } = await import("@/app/api/market-briefs/[productId]/route");
+      const res = await GET(new Request("http://localhost/api/market-briefs/x"), {
+        params: Promise.resolve({ productId: "prod_unknown" }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual({ brief: null });
+    });
+
+    it("POST /api/onboarding refuses a non-http store URL with a 4xx and makes no request", async () => {
+      const fetchSpy = vi.fn(async () => {
+        throw new Error("no network in this test");
+      });
+      vi.stubGlobal("fetch", fetchSpy);
+      try {
+        const { POST } = await import("@/app/api/onboarding/route");
+        const res = await POST(
+          new Request("http://localhost/api/onboarding", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ storeUrl: "javascript:alert(1)" }),
+          }),
+        );
+        expect([400, 422]).toContain(res.status);
+        expect(res.headers.get("access-control-allow-origin")).toBeNull();
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
 
   describe("pricing routes (issue #3, real since PR #22)", () => {
-    it("POST /api/pricing/run answers 200 with no CORS header; without the market service nothing moves", async () => {
+    it("POST /api/pricing/run answers 200 with no CORS header; with Keenable unreachable nothing moves", async () => {
+      // The market service is real since PR #17: cut the network so no competitor price can be observed.
+      vi.stubGlobal("fetch", async () => {
+        throw new TypeError("fetch failed");
+      });
       const { POST } = await import("@/app/api/pricing/run/route");
       const { GET: products } = await import("@/app/api/products/route");
       const before = (await products().json()) as { products: { id: string; listPriceCents: number }[] };
@@ -114,7 +160,7 @@ describe("public routes against a seeded database", () => {
       const { GET } = await import("@/app/api/products/route");
       const text = await GET().text();
       expect(text).not.toMatch(/cost|margin|floor/i);
-      for (const n of [5300, 10500, 22000, 3200, 6800, 14500]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
+      for (const n of [5300, 10500, 7900, 3200, 6800, 5400]) expect(text).not.toMatch(new RegExp(`\\b${n}\\b`));
     });
 
     it("OPTIONS preflight is not offered on the pricing routes", async () => {
@@ -234,7 +280,59 @@ describe("public routes against a seeded database", () => {
       expect(view.view.messages).toEqual([]);
     });
   });
-  it.each(stubs.flatMap((r) => r.methods.map((m) => [m, r.path, r.issue] as const)))(
+  describe("MCP route (issue #7, real with PR #24)", () => {
+    const url = "http://localhost/api/mcp";
+    const initialize = (POST: (request: Request) => Promise<Response>) =>
+      POST(new Request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "route-test", version: "1" } },
+        }),
+      }));
+
+    it("GET requires an initialized MCP session", async () => {
+      const { GET } = await import("@/app/api/mcp/route");
+      const res = await GET(new Request(url, { headers: { accept: "text/event-stream" } }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32000, message: "Initialize an MCP session first." },
+      });
+    });
+
+    it("POST initializes an MCP session", async () => {
+      const { POST, DELETE } = await import("@/app/api/mcp/route");
+      const res = await initialize(POST);
+      expect(res.status).toBe(200);
+      const sessionId = res.headers.get("mcp-session-id");
+      expect(sessionId).toBeTruthy();
+      expect(await res.json()).toMatchObject({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { protocolVersion: "2025-03-26", capabilities: { tools: expect.any(Object) } },
+      });
+      await DELETE(new Request(url, { method: "DELETE", headers: { "mcp-session-id": sessionId! } }));
+    });
+
+    it("DELETE terminates an MCP session", async () => {
+      const { POST, GET, DELETE } = await import("@/app/api/mcp/route");
+      const initialized = await initialize(POST);
+      const sessionId = initialized.headers.get("mcp-session-id");
+      expect(sessionId).toBeTruthy();
+      const headers = { "mcp-session-id": sessionId!, accept: "text/event-stream" };
+      expect((await DELETE(new Request(url, { method: "DELETE", headers }))).status).toBe(200);
+      const res = await GET(new Request(url, { headers }));
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { message: "Unknown or expired MCP session." } });
+    });
+  });
+
+  if (stubs.length > 0) it.each(stubs.flatMap((r) => r.methods.map((m) => [m, r.path, r.issue] as const)))(
     "%s %s is a 501 stub that names issue #%i",
     async (method, path, issue) => {
       const mod = (await import(/* @vite-ignore */ join(ROOT, "src/app", path, "route.ts"))) as Record<

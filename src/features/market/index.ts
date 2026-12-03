@@ -1,33 +1,40 @@
-/**
- * OWNER: issue #2, store onboarding and market brief (Keenable).
- *
- * Belongs here: reading a store's products and prices, the Keenable client
- * (search and fetch), finding competitors and their prices with sources, the
- * per-product brief cache (tables `market_briefs`, `competitor_prices`), and
- * the live check of a buyer's "the competitor is cheaper" claim.
- *
- * Other issues call the functions below and nothing else from this folder:
- * #3 calls refreshMarketBrief, #5 calls checkCompetitorClaim.
- * The exported shape is `MarketService` in src/lib/contract.ts.
- */
 import "server-only";
-import type { MarketService } from "@/lib/contract";
-import { NotImplementedError } from "@/lib/http";
+import type { MarketService, Product } from "@/lib/contract";
+import { getProduct } from "@/lib/db/products";
+import { createBriefLookup, verifyCompetitor } from "./brief";
+import { MarketInputError, readStoreCatalog } from "./catalog";
+import type { BriefProduct, MarketBriefDetails } from "./types";
 
-const ISSUE = 2;
+export { MarketInputError };
+export type { BriefProduct, MarketBriefDetails, PriceTrend, TrendProvider } from "./types";
 
-export const onboardStore: MarketService["onboardStore"] = async () => {
-  throw new NotImplementedError(ISSUE, "Store onboarding");
+const briefs = createBriefLookup();
+
+function briefProduct(product: Product): BriefProduct {
+  return { id: product.id, title: product.name, description: product.description };
+}
+
+export const onboardStore: MarketService["onboardStore"] = async ({ storeUrl }) => {
+  const { store, products } = await readStoreCatalog(storeUrl);
+  const catalogBriefs: MarketBriefDetails[] = [];
+  for (const product of products) catalogBriefs.push(await briefs.get(briefProduct(product)));
+  return { store, products, briefs: catalogBriefs };
 };
 
-export const getMarketBrief: MarketService["getMarketBrief"] = async () => {
-  throw new NotImplementedError(ISSUE, "Market brief lookup");
+export function getMarketBrief(product: BriefProduct): Promise<MarketBriefDetails>;
+export function getMarketBrief(productId: string): Promise<MarketBriefDetails | null>;
+export function getMarketBrief(product: BriefProduct | string): Promise<MarketBriefDetails | null> {
+  return typeof product === "string" ? briefs.read(product) : briefs.get(product);
+}
+
+export const refreshMarketBrief = async (id: string): Promise<MarketBriefDetails> => {
+  const product = getProduct(id);
+  if (!product) throw new MarketInputError("Unknown product.");
+  return briefs.get(briefProduct(product), true);
 };
 
-export const refreshMarketBrief: MarketService["refreshMarketBrief"] = async () => {
-  throw new NotImplementedError(ISSUE, "Market brief refresh");
-};
-
-export const checkCompetitorClaim: MarketService["checkCompetitorClaim"] = async () => {
-  throw new NotImplementedError(ISSUE, "Competitor claim check");
+export const checkCompetitorClaim: MarketService["checkCompetitorClaim"] = async (id, input) => {
+  const product = getProduct(id);
+  if (!product) return { found: false };
+  return verifyCompetitor(briefProduct(product), input);
 };
