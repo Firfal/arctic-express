@@ -65,9 +65,28 @@ Keys and codes are in `.env` (not committed). See `docs/ACCESS.md`.
 
 Voice agent, test arena with many buyer agents, auctions, group buying, a full protocol specification, subscriptions.
 
+## Stack (decided 3 Dec)
+
+- One Next.js application in TypeScript (App Router), run with npm on Node 22. It holds the negotiation API, the Creem webhook, the admin dashboard, the demo store and the widget.
+- SQLite for data. No external database service.
+- Official TypeScript SDKs for Creem, Keenable, Anthropic and MCP.
+- Tests with Vitest.
+- Hosting on AWS (a sponsor). Deployment is its own task; until then, a tunnel exposes the local webhook.
+- Shared types and API shapes live in one contract file. Read it before writing code that crosses a boundary.
+
+## Working together without collisions
+
+Several people and their agents work in this repo at the same time. These rules are for every one of them.
+
+- **Announce before you start.** Add the `in progress` label to the issue and comment: who is taking it (person and agent), the branch name, and the folders you will touch. If an issue is already `in progress`, do not work on it.
+- **One branch per issue**, named `issue-<number>-<slug>`. Open a pull request to `main`. Never push to `main` directly.
+- **Stay in your folders.** Each issue owns its folders (see the ownership table in the contract file). Do not edit another issue's folder.
+- **The contract is shared.** To change a shared type or route shape, comment on the issue of whoever is affected first, then change it in a small pull request of its own.
+- **Report when done.** Comment with what was built, how to run it and what is left, then let the pull request close the issue.
+- **Tests come from a second agent.** After a task, a different agent (Opus) writes and runs the tests from the issue's acceptance criteria and posts the result on the issue. The builder fixes what fails.
+
 ## Open questions
 
-- Tech stack: not decided yet. Do not scaffold before the team picks one.
 - Who owns which piece (onboarding, negotiation engine, widget and agent access, Creem, merchant screens).
 - Shipping address: collected in the chat or in the Creem checkout (up to three custom fields)? To check with Creem.
 
