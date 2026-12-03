@@ -10,7 +10,7 @@
  * MERCHANT ONLY: reads the floor. Never import this from buyer-facing code.
  */
 import "server-only";
-import { getReportView, type ProductDecision } from "@/features/daily-pricing";
+import { getReportView, PRICING_RULE_SENTENCE, type ProductDecision } from "@/features/daily-pricing";
 import { getDb, type Db } from "@/lib/db";
 import { getPricingRules } from "@/lib/pricing/rules";
 import {
@@ -21,6 +21,7 @@ import {
   type NegotiationState,
   type OverviewData,
   type PriceChange,
+  type StoreInfo,
   type Tone,
 } from "./data";
 
@@ -337,9 +338,29 @@ function loadNegotiations(db: Db, now: number) {
 // The page
 // ---------------------------------------------------------------------------
 
-function storeName(db: Db): string {
-  const row = db.prepare("SELECT name FROM stores ORDER BY created_at ASC LIMIT 1").get() as { name: string } | undefined;
-  return row?.name ?? "Your store";
+function loadStore(db: Db, keenableLive: boolean): { name: string; info: StoreInfo } {
+  const row = db.prepare("SELECT id, name, url FROM stores ORDER BY created_at ASC LIMIT 1").get() as
+    | { id: string; name: string; url: string }
+    | undefined;
+  const count = row
+    ? (db.prepare("SELECT COUNT(*) AS n FROM products WHERE store_id = ?").get(row.id) as { n: number }).n
+    : 0;
+  const creemKey = process.env.CREEM_API_KEY ?? "";
+  const creemBase = process.env.CREEM_API_BASE ?? "https://test-api.creem.io/v1";
+  const provider = process.env.NEGOTIATION_MODEL_PROVIDER || "anthropic";
+  return {
+    name: row?.name ?? "Your store",
+    info: {
+      url: row?.url ?? "",
+      productCount: count,
+      currency: "EUR",
+      timeZone: TIME_ZONE,
+      rule: PRICING_RULE_SENTENCE,
+      keenable: keenableLive ? "live" : "waiting",
+      creem: !creemKey ? "off" : creemBase.includes("test-api") ? "test" : "live",
+      sellerModel: provider === "anthropic" ? "Claude" : process.env.NEGOTIATION_MODEL_NAME || "Open model",
+    },
+  };
 }
 
 /** What the agent did today, from the run and the deals, oldest first. */
@@ -378,8 +399,10 @@ function buildActivity(
 export function loadOverview(db: Db = getDb(), now: number = Date.now()): OverviewData {
   const pricing = loadPricing(db);
   const nego = loadNegotiations(db, now);
+  const store = loadStore(db, !pricing.sample);
   return {
-    storeName: storeName(db),
+    storeName: store.name,
+    store: store.info,
     dateLabel: dateFmt.format(new Date(now)),
     lastRunLabel: pricing.lastRunLabel,
     competitorsChecked: pricing.competitorsChecked,

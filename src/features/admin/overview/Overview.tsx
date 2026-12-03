@@ -24,8 +24,9 @@ import {
   type Tone,
 } from "./data";
 import s from "./Overview.module.css";
+import { StoreModal } from "./StoreModal";
 
-type Open = { kind: "price"; item: PriceChange } | { kind: "nego"; item: Negotiation } | null;
+type Open = { kind: "price"; item: PriceChange } | { kind: "nego"; item: Negotiation } | { kind: "store" } | null;
 type Range = "today" | "7d" | "30d";
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "done" | "error"; message: string };
 
@@ -197,7 +198,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
           <span className={s.mark} />
           <span className={s.product}>Arctic Express</span>
           <span className={s.slash}>/</span>
-          <span className={s.switcher}>
+          <button type="button" className={s.switcher} onClick={() => setOpen({ kind: "store" })} aria-label="Store settings">
             <span className={s.storeAv}>{initials(data.storeName)}</span>
             <span className={s.t1}>{data.storeName}</span>
             <span className={s.t3}>
@@ -205,7 +206,7 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
               Live
             </span>
             <span className={s.t4}>▾</span>
-          </span>
+          </button>
         </div>
         <div className={s.topRight}>
           <label className={s.search}>
@@ -225,7 +226,9 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
             <BellIcon />
             {data.negotiations.some((n) => n.state === "paid") && <span className={s.badgeDot} />}
           </span>
-          <span className={s.avatar}>{initials(data.storeName)}</span>
+          <button type="button" className={s.avatar} onClick={() => setOpen({ kind: "store" })} aria-label="Store settings">
+            {initials(data.storeName)}
+          </button>
         </div>
       </header>
 
@@ -445,6 +448,16 @@ export function Overview({ fontClassName, data }: { fontClassName: string; data:
       {open && <div className={s.overlay} onClick={() => setOpen(null)} />}
       {open?.kind === "price" && <PriceModal p={open.item} onClose={() => setOpen(null)} />}
       {open?.kind === "nego" && <NegoModal n={open.item} onClose={() => setOpen(null)} />}
+      {open?.kind === "store" && (
+        <StoreModal
+          storeName={data.storeName}
+          initials={initials(data.storeName)}
+          store={data.store}
+          lastRunLabel={data.lastRunLabel}
+          revenue30={euro(data.deals.filter((d) => d.ageDays < 30).reduce((sum, d) => sum + d.cents, 0))}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }

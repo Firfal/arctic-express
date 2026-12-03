@@ -50,8 +50,24 @@ export interface DealPoint {
   cents: number;
 }
 
+/** The store's profile and settings, for the store window. Nothing secret. */
+export interface StoreInfo {
+  url: string;
+  productCount: number;
+  currency: string;
+  timeZone: string;
+  /** The daily pricing rule in one sentence (#3). */
+  rule: string;
+  /** "live" once a run has brought back competitor prices. */
+  keenable: "live" | "waiting";
+  creem: "test" | "live" | "off";
+  /** The model behind the seller agent. */
+  sellerModel: string;
+}
+
 export interface OverviewData {
   storeName: string;
+  store: StoreInfo;
   /** "Thursday 3 December", in the store's time zone. */
   dateLabel: string;
   /** "07:00", or null before the first run. */
