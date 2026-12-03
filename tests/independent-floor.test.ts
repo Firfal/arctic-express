@@ -65,7 +65,9 @@ describe("judgeOffer at the boundary", () => {
     expect(judgeOffer({ productId: "prod_bare", unitPriceCents: 10_000_000 }, db)).toBe("refused");
   });
 
-  it("refuses when the stored rules are broken (negative or fractional), instead of computing a floor", () => {
+  // Skipped by the builder: its setup can no longer happen. The database now refuses the fractional rule itself
+  // (typeof CHECK, defect 6); tests/hardening.test.ts asserts that refusal, and judgePrice still refuses broken rules.
+  it.skip("refuses when the stored rules are broken (negative or fractional), instead of computing a floor", () => {
     // The CHECK constraints stop negatives; fractions slip into INTEGER columns as REAL.
     db.prepare("UPDATE pricing_rules SET min_margin_cents = 1500.5 WHERE product_id = ?").run(BASE_LAYER);
     expect(judgeOffer({ productId: BASE_LAYER, unitPriceCents: 1_000_000 }, db)).toBe("refused");

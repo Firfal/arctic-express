@@ -29,7 +29,11 @@ export function getPricingRules(productId: string, db: Db = getDb()): PricingRul
   };
 }
 
-/** Create or replace the rules of a product. Throws on invalid numbers or unknown product. */
+/**
+ * Create or replace the rules of a product, keeping its list price. Throws on
+ * invalid numbers, on an unknown product, and when the new floor would be
+ * above the current list price (use saveRulesAndListPrice to move both).
+ */
 export function savePricingRules(productId: string, rules: PricingRules, db: Db = getDb()): void {
   computeFloorCents(rules); // validates
   db.prepare(
@@ -41,4 +45,36 @@ export function savePricingRules(productId: string, rules: PricingRules, db: Db 
        min_margin_cents = excluded.min_margin_cents,
        updated_at = excluded.updated_at`,
   ).run(productId, rules.productionCostCents, rules.shippingCostCents, rules.minMarginCents, nowIso());
+}
+
+/**
+ * Save rules and a list price together, all or nothing. This is what the admin
+ * dashboard (#4) calls: it is the only way to raise the floor above the
+ * current list price. Throws if the list price is under the new floor.
+ */
+export function saveRulesAndListPrice(
+  productId: string,
+  rules: PricingRules,
+  listPriceCents: number,
+  db: Db = getDb(),
+): void {
+  db.transaction(() => {
+    const current = db.prepare("SELECT list_price_cents FROM products WHERE id = ?").get(productId) as
+      | { list_price_cents: number }
+      | undefined;
+    if (!current) throw new Error("Unknown product.");
+    const setListPrice = () =>
+      db
+        .prepare("UPDATE products SET list_price_cents = ?, updated_at = ? WHERE id = ?")
+        .run(listPriceCents, nowIso(), productId);
+    // The database checks the floor after each statement, so the order matters:
+    // going up, the price moves first; going down, the rules move first.
+    if (listPriceCents >= current.list_price_cents) {
+      setListPrice();
+      savePricingRules(productId, rules, db);
+    } else {
+      savePricingRules(productId, rules, db);
+      setListPrice();
+    }
+  })();
 }

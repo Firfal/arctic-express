@@ -2,9 +2,10 @@
  * OWNER: issue #4, admin dashboard (costs, margin, list price).
  *
  * Belongs here: listing products with their pricing rules and floor for the
- * merchant, and saving the merchant's edits. Use `getPricingRules` /
- * `savePricingRules` from @/lib/pricing/rules and `computeFloorCents` from
- * @/lib/pricing/floor. The floor is computed on the server, never in the browser.
+ * merchant, and saving the merchant's edits. Use `getPricingRules` and
+ * `saveRulesAndListPrice` from @/lib/pricing/rules (rules and list price
+ * together, refused if the list price is under the new floor) and
+ * `computeFloorCents` from @/lib/pricing/floor. The floor is computed on the server, never in the browser.
  *
  * These shapes carry costs: they are in src/lib/admin-contract.ts and go to
  * the admin dashboard only.

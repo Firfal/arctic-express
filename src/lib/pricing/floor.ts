@@ -9,7 +9,7 @@
  * gets "accepted" or "refused", nothing more.
  */
 import "server-only";
-import type { Cents, PriceVerdict } from "@/lib/contract";
+import { MIN_CHECKOUT_PRICE_CENTS, type Cents, type PriceVerdict } from "@/lib/contract";
 
 /** The merchant's secret numbers for one product. Never leaves the server. */
 export interface PricingRules {
@@ -28,17 +28,19 @@ export function computeFloorCents(rules: PricingRules): Cents {
   if (!isCents(productionCostCents) || !isCents(shippingCostCents) || !isCents(minMarginCents)) {
     throw new Error("Pricing rules must be non-negative integer cents.");
   }
-  return productionCostCents + shippingCostCents + minMarginCents;
+  const floor = productionCostCents + shippingCostCents + minMarginCents;
+  if (!Number.isSafeInteger(floor)) throw new Error("Pricing rules are too large.");
+  return floor;
 }
 
 /**
  * Is this price per unit acceptable? Answers only "accepted" or "refused".
- * Fails closed: no rules, broken rules or a price that is not a positive
- * integer are all refused.
+ * Fails closed: no rules, broken rules, a price that is not a positive
+ * integer, or a price under what the checkout can charge are all refused.
  */
 export function judgePrice(rules: PricingRules | null, unitPriceCents: unknown): PriceVerdict {
   if (rules === null) return "refused";
-  if (!isCents(unitPriceCents) || unitPriceCents <= 0) return "refused";
+  if (!isCents(unitPriceCents) || unitPriceCents < MIN_CHECKOUT_PRICE_CENTS) return "refused";
   let floor: Cents;
   try {
     floor = computeFloorCents(rules);

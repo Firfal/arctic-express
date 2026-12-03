@@ -75,6 +75,7 @@ Check it works: http://localhost:3000/api/health answers `{"ok":true,"products":
 npm test                 # Vitest
 npm run typecheck        # tsc
 npm run lint             # ESLint (also blocks buyer-facing code from importing costs)
+npm run build            # production build
 npm run db:reset         # delete the local database and seed it again
 ```
 

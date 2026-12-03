@@ -7,6 +7,8 @@
  *   POST /api/negotiations                      StartNegotiationRequest
  *   POST /api/negotiations/[id]/messages        PostMessageRequest
  *   GET  /api/negotiations/[id]                 poll for the paid state
+ * Call them without credentials; CORS for other sites is already set in
+ * next.config.ts (docs/CONTRACT.md, "CORS").
  * Render the payment link from `checkout_link` messages only (`checkoutUrl`).
  *
  * The one-script-tag loader is public/widget/widget.js. The demo store page

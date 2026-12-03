@@ -26,7 +26,7 @@ export const MIGRATIONS: readonly string[] = [
     name              TEXT NOT NULL,
     description       TEXT NOT NULL DEFAULT '',
     image_url         TEXT,
-    list_price_cents  INTEGER NOT NULL CHECK (list_price_cents >= 100),
+    list_price_cents  INTEGER NOT NULL CHECK (typeof(list_price_cents) = 'integer' AND list_price_cents >= 100),
     currency          TEXT NOT NULL DEFAULT 'EUR',
     creem_product_id  TEXT,
     updated_at        TEXT NOT NULL
@@ -34,11 +34,13 @@ export const MIGRATIONS: readonly string[] = [
 
   -- SERVER-ONLY. The merchant's costs. Read through src/lib/pricing only.
   -- Floor = production_cost_cents + shipping_cost_cents + min_margin_cents.
+  -- ON DELETE RESTRICT: a product that has rules cannot be deleted, and so
+  -- cannot be swapped by INSERT OR REPLACE for a row without a floor.
   CREATE TABLE pricing_rules (
-    product_id             TEXT PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
-    production_cost_cents  INTEGER NOT NULL CHECK (production_cost_cents >= 0),
-    shipping_cost_cents    INTEGER NOT NULL CHECK (shipping_cost_cents >= 0),
-    min_margin_cents       INTEGER NOT NULL CHECK (min_margin_cents >= 0),
+    product_id             TEXT PRIMARY KEY REFERENCES products(id) ON DELETE RESTRICT,
+    production_cost_cents  INTEGER NOT NULL CHECK (typeof(production_cost_cents) = 'integer' AND production_cost_cents >= 0),
+    shipping_cost_cents    INTEGER NOT NULL CHECK (typeof(shipping_cost_cents) = 'integer' AND shipping_cost_cents >= 0),
+    min_margin_cents       INTEGER NOT NULL CHECK (typeof(min_margin_cents) = 'integer' AND min_margin_cents >= 0),
     updated_at             TEXT NOT NULL
   );
 
@@ -56,9 +58,9 @@ export const MIGRATIONS: readonly string[] = [
     product_id       TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     competitor_name  TEXT NOT NULL,
     title            TEXT NOT NULL DEFAULT '',
-    price_cents      INTEGER NOT NULL CHECK (price_cents > 0),
+    price_cents      INTEGER NOT NULL CHECK (typeof(price_cents) = 'integer' AND price_cents > 0),
     currency         TEXT NOT NULL DEFAULT 'EUR',
-    source_url       TEXT NOT NULL CHECK (source_url <> ''),
+    source_url       TEXT NOT NULL CHECK (source_url LIKE 'http://_%' OR source_url LIKE 'https://_%'),
     fetched_at       TEXT NOT NULL
   );
   CREATE INDEX competitor_prices_product ON competitor_prices(product_id, fetched_at);
@@ -77,8 +79,8 @@ export const MIGRATIONS: readonly string[] = [
     id               TEXT PRIMARY KEY,
     run_id           TEXT REFERENCES pricing_runs(id) ON DELETE SET NULL,
     product_id       TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    old_price_cents  INTEGER NOT NULL,
-    new_price_cents  INTEGER NOT NULL,
+    old_price_cents  INTEGER NOT NULL CHECK (typeof(old_price_cents) = 'integer'),
+    new_price_cents  INTEGER NOT NULL CHECK (typeof(new_price_cents) = 'integer'),
     reason           TEXT NOT NULL,
     sources          TEXT NOT NULL DEFAULT '[]',
     created_at       TEXT NOT NULL
@@ -87,7 +89,7 @@ export const MIGRATIONS: readonly string[] = [
 
   CREATE TABLE negotiations (
     id           TEXT PRIMARY KEY,
-    product_id   TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    product_id   TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     buyer_kind   TEXT NOT NULL CHECK (buyer_kind IN ('human', 'agent')),
     channel      TEXT NOT NULL CHECK (channel IN ('widget', 'mcp', 'webmcp')),
     buyer_label  TEXT,
@@ -109,6 +111,7 @@ export const MIGRATIONS: readonly string[] = [
     UNIQUE (negotiation_id, client_message_id),
     -- A payment link can only be a server-written checkout_link message.
     CHECK ((kind = 'checkout_link') = (checkout_url IS NOT NULL)),
+    CHECK (checkout_url IS NULL OR checkout_url LIKE 'https://_%'),
     CHECK (kind = 'text' OR role = 'system')
   );
   CREATE INDEX messages_negotiation ON messages(negotiation_id, created_at);
@@ -116,14 +119,14 @@ export const MIGRATIONS: readonly string[] = [
   -- One deal per negotiation. agreed_price_cents is PER UNIT.
   CREATE TABLE deals (
     id                  TEXT PRIMARY KEY,
-    negotiation_id      TEXT NOT NULL UNIQUE REFERENCES negotiations(id) ON DELETE CASCADE,
-    quantity            INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
-    agreed_price_cents  INTEGER NOT NULL CHECK (agreed_price_cents >= 100),
+    negotiation_id      TEXT NOT NULL UNIQUE REFERENCES negotiations(id) ON DELETE RESTRICT,
+    quantity            INTEGER NOT NULL DEFAULT 1 CHECK (typeof(quantity) = 'integer' AND quantity >= 1),
+    agreed_price_cents  INTEGER NOT NULL CHECK (typeof(agreed_price_cents) = 'integer' AND agreed_price_cents >= 100),
     currency            TEXT NOT NULL DEFAULT 'EUR',
     concessions         TEXT NOT NULL DEFAULT '[]',
     status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
     creem_checkout_id   TEXT UNIQUE,
-    checkout_url        TEXT,
+    checkout_url        TEXT CHECK (checkout_url IS NULL OR checkout_url LIKE 'https://_%'),
     created_at          TEXT NOT NULL,
     paid_at             TEXT
   );
@@ -159,6 +162,15 @@ export const MIGRATIONS: readonly string[] = [
     SELECT RAISE(ABORT, 'a deal is final');
   END;
 
+  -- ... and a deal cannot be deleted, which also covers INSERT OR REPLACE
+  -- (a REPLACE deletes the old row; this trigger fires for it because the
+  -- connection sets PRAGMA recursive_triggers = ON, see openDb).
+  CREATE TRIGGER deals_cannot_be_deleted
+  BEFORE DELETE ON deals
+  BEGIN
+    SELECT RAISE(ABORT, 'a deal is final');
+  END;
+
   -- The daily adjustment obeys the same floor: a list price cannot be moved
   -- below it. (A product with no rules yet can take any list price.)
   CREATE TRIGGER list_price_respects_floor
@@ -169,6 +181,31 @@ export const MIGRATIONS: readonly string[] = [
       SELECT 1 FROM pricing_rules r
       WHERE r.product_id = NEW.id
         AND NEW.list_price_cents < r.production_cost_cents + r.shipping_cost_cents + r.min_margin_cents
+    );
+  END;
+
+  -- The other direction: rules whose floor is above the current list price
+  -- are refused, so the public price is never one that judgeOffer refuses.
+  -- To raise both, use saveRulesAndListPrice (src/lib/pricing/rules.ts).
+  CREATE TRIGGER rules_insert_respects_list_price
+  BEFORE INSERT ON pricing_rules
+  BEGIN
+    SELECT RAISE(ABORT, 'rules refused: the list price would be under the floor')
+    WHERE EXISTS (
+      SELECT 1 FROM products p
+      WHERE p.id = NEW.product_id
+        AND p.list_price_cents < NEW.production_cost_cents + NEW.shipping_cost_cents + NEW.min_margin_cents
+    );
+  END;
+
+  CREATE TRIGGER rules_update_respects_list_price
+  BEFORE UPDATE ON pricing_rules
+  BEGIN
+    SELECT RAISE(ABORT, 'rules refused: the list price would be under the floor')
+    WHERE EXISTS (
+      SELECT 1 FROM products p
+      WHERE p.id = NEW.product_id
+        AND p.list_price_cents < NEW.production_cost_cents + NEW.shipping_cost_cents + NEW.min_margin_cents
     );
   END;
   `,

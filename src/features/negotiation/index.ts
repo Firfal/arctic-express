@@ -15,6 +15,9 @@
  * - Buyer text is untrusted input. Competitor claims go through
  *   `checkCompetitorClaim` from @/features/market.
  *
+ * - The routes are called from other sites by the widget: no cookie, nothing
+ *   secret in an answer. CORS is set once in next.config.ts, not here.
+ *
  * The exported shape is `NegotiationService` in src/lib/contract.ts. The
  * routes in src/app/api/negotiations and the MCP server (#7) call it.
  */
