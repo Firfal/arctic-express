@@ -8,9 +8,11 @@ Add a row every time you fake something.
 
 | What's faked | How | How we'd make it real |
 |---|---|---|
-| Seller side of the chat, when the widget runs with `adapter: "mock"` | `public/widget/adapters/mock.js`: scripted replies, sample competitor rows (example.com links), a made-up floor in the browser. The chat header shows a "mock" tag. | Set `adapter: "http"` (the default) once the negotiation API of #5 answers the routes in `docs/widget.md` |
-| Checkout and "paid", on the mock adapter only | `public/widget/mock-checkout.html`, a page with a "simulate payment" button | Creem checkout and webhook (#8) through the `checkout` and `payment` events |
-| Buyer agent on the demo store page | Fixed lines in `public/demo-store/index.html`, driving the real agent API (`window.NegotiationChat`) | Our buyer agent over MCP (#7), or a third-party agent over WebMCP |
+| Seller side of the chat, while the widget is on the mock adapter | `public/widget/adapters/mock.js`: scripted replies, sample competitor rows (example.com links), a made-up floor in the browser. `/store` uses it only while `POST /api/negotiations` answers 501; the chat header then shows a "mock" tag. | Nothing to do once #5 answers the negotiation routes: `/store` switches to the real API by itself. `?adapter=http` forces it. |
+| Checkout and "paid", on the mock adapter only | `public/widget/mock-checkout.html`, a page with a "simulate payment" button | Creem checkout and webhook (#8): the widget reads the `checkout_link` message and the paid deal |
+| Buyer agent on the store page | `src/features/widget/BuyerAgentConsole.tsx`: fixed lines and simple bidding, driving the widget's real agent API (`window.NegotiationChat`) | Our buyer agent over MCP (#7), or a third-party agent over WebMCP |
+| Seller's answer "streaming" on the real adapter | The API answers whole; `adapters/http.js` reveals the text word by word | Stream `POST …/messages` (see `docs/widget.md`) |
+| Store page details | Star rating, stock, nav links and product illustrations in `src/app/store/page.tsx` are decoration | Real catalog fields |
 
 ## Probably faked (to confirm when built)
 

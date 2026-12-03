@@ -1,69 +1,182 @@
-// HTTP adapter: the widget's side of the proposed negotiation API (docs/widget.md).
-// If the shared contract (issue #11) lands with different routes or field names,
-// this file is the only one to change.
+// HTTP adapter: the real backend, as defined in src/lib/contract.ts.
+//
+//   POST /api/negotiations                 StartNegotiationRequest -> { view }
+//   POST /api/negotiations/[id]/messages   PostMessageRequest      -> { view }
+//   GET  /api/negotiations/[id]            polled                  -> { view }
+//   GET  /api/market-briefs/[productId]    competitor prices with sources
+//
+// The server answers with a whole NegotiationView each time. This file turns it
+// into the widget's events (see docs/widget.md). It is the only file that knows
+// the route shapes: if the contract changes, change it here.
 
 const POLL_MS = 2000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function body(ctx, extra) {
-  return JSON.stringify({
-    websiteId: ctx.websiteId,
-    sessionId: ctx.sessionId,
-    productId: ctx.productId,
-    pageUrl: ctx.pageUrl,
-    ...extra
+const CONCESSION_LABELS = {
+  free_shipping: 'Free shipping',
+  bundle: 'Bundle deal',
+  second_item: 'Second item included'
+};
+
+async function call(ctx, path, init) {
+  let res;
+  try {
+    res = await fetch(ctx.apiUrl + path, init);
+  } catch {
+    throw Object.assign(new Error('Network error'), { code: 'network' });
+  }
+  if (res.ok) return res.json();
+  let error = {};
+  try { error = (await res.json()).error || {}; } catch { /* not JSON */ }
+  throw Object.assign(new Error(error.message || `Request failed (${res.status})`), { code: error.code, status: res.status });
+}
+const post = (ctx, path, body) =>
+  call(ctx, path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+// Per-negotiation memory: which messages the UI drew itself, and the market brief.
+const memory = new Map();
+const mem = (id) => memory.get(id) || memory.set(id, { echo: [], echoed: new Map(), brief: null, briefShown: false }).get(id);
+
+const storageKey = (ctx) => `nc:neg:${ctx.websiteId}:${ctx.sessionId}:${ctx.productId}`;
+function remember(ctx, id) { try { localStorage.setItem(storageKey(ctx), id); } catch { /* storage blocked */ } }
+function recall(ctx) { try { return localStorage.getItem(storageKey(ctx)); } catch { return null; } }
+
+function toProduct(p) {
+  return { id: p.id, name: p.name, description: p.description, priceCents: p.listPriceCents, currency: p.currency, image: p.imageUrl };
+}
+
+function mentionsCompetitor(text, brief) {
+  const t = text.toLowerCase();
+  return brief.competitorPrices.some((c) => {
+    let host = '';
+    try { host = new URL(c.sourceUrl).hostname.replace(/^www\./, ''); } catch { /* bad url */ }
+    return (c.competitorName && c.competitorName.length > 2 && t.includes(c.competitorName.toLowerCase())) || (host && t.includes(host));
   });
 }
 
-async function fail(res) {
-  let detail = '';
-  try { detail = (await res.json()).error || ''; } catch { /* not JSON */ }
-  throw new Error(detail || `Request failed (${res.status})`);
+function marketEvent(id, prices) {
+  return {
+    id, type: 'market',
+    market: {
+      provider: 'keenable',
+      competitors: prices.map((c) => ({ seller: c.competitorName, title: c.title, priceCents: c.priceCents, currency: c.currency, url: c.sourceUrl }))
+    }
+  };
 }
 
-// Server-sent events: one JSON event per "data:" line.
-async function readEventStream(res, onEvent) {
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-    const chunks = buffer.split(/\r?\n\r?\n/);
-    buffer = chunks.pop();
-    for (const chunk of chunks) {
-      const data = chunk.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n');
-      if (!data || data === '[DONE]') continue;
-      try { onEvent(JSON.parse(data)); } catch { /* skip a malformed event */ }
+function toEvents(view) {
+  const { negotiation, product, messages, deal } = view;
+  const m = mem(negotiation.id);
+  const buyerRole = negotiation.buyerKind === 'agent' ? 'buyer_agent' : 'buyer';
+  const events = [{ id: `product:${product.id}`, type: 'product', product: toProduct(product) }];
+
+  const dealOffer = deal && {
+    id: `deal:${deal.id}`, type: 'offer',
+    offer: {
+      id: deal.id, by: 'seller', status: 'accepted',
+      listPriceCents: product.listPriceCents, priceCents: deal.agreedPriceCents,
+      quantity: deal.quantity, currency: deal.currency,
+      concessions: (deal.concessions || []).map((c) => CONCESSION_LABELS[c] || c)
     }
-    if (done) return;
+  };
+  const checkout = (id, url) => ({
+    id, type: 'checkout',
+    checkout: {
+      url, provider: 'creem', offerId: deal ? deal.id : null,
+      priceCents: deal ? deal.agreedPriceCents * deal.quantity : null,
+      currency: deal ? deal.currency : product.currency
+    }
+  });
+  let dealShown = false;
+  let linkShown = false;
+
+  for (const msg of messages) {
+    if (msg.kind === 'checkout_link') {
+      if (dealOffer && !dealShown) { events.push(dealOffer); dealShown = true; }
+      events.push(checkout(msg.id, msg.checkoutUrl));
+      linkShown = true;
+    } else if (msg.kind === 'payment_confirmed') {
+      events.push({ id: msg.id, type: 'payment', status: 'paid', paidAt: msg.createdAt });
+    } else if (msg.kind === 'offer' && msg.offer) {
+      // Proposed contract extension (docs/widget.md): a price the server accepted, as data.
+      events.push({
+        id: msg.id, type: 'offer',
+        offer: {
+          id: msg.id, by: 'seller', status: 'proposed', listPriceCents: product.listPriceCents,
+          priceCents: msg.offer.unitPriceCents, quantity: msg.offer.quantity || 1, currency: product.currency,
+          concessions: (msg.offer.concessions || []).map((c) => CONCESSION_LABELS[c] || c)
+        }
+      });
+    } else if (msg.kind === 'market_evidence' && msg.competitorPrices) {
+      // Proposed contract extension: the result of check_competitor_claim, as data.
+      events.push(marketEvent(msg.id, msg.competitorPrices));
+      m.briefShown = true;
+    } else {
+      const ev = { id: msg.id, type: 'message', role: msg.role === 'buyer' ? buyerRole : msg.role, text: msg.text };
+      if (msg.role === 'buyer') {
+        // The contract does not echo clientMessageId, so match our own messages by text.
+        if (!m.echoed.has(msg.id)) {
+          const i = m.echo.findIndex((e) => e.text === msg.text);
+          if (i >= 0) m.echoed.set(msg.id, m.echo.splice(i, 1)[0].clientId);
+        }
+        if (m.echoed.has(msg.id)) ev.clientId = m.echoed.get(msg.id);
+      }
+      events.push(ev);
+      // Until evidence arrives as data: when the seller names a competitor from
+      // the Keenable brief, show the brief's prices and source links once.
+      if (msg.role === 'seller' && m.brief && !m.briefShown && mentionsCompetitor(msg.text, m.brief)) {
+        events.push(marketEvent(`market:${negotiation.id}`, m.brief.competitorPrices));
+        m.briefShown = true;
+      }
+    }
   }
+  if (dealOffer && !dealShown) events.push(dealOffer);
+  if (deal && deal.checkoutUrl && !linkShown) events.push(checkout(`checkout:${deal.id}`, deal.checkoutUrl));
+  if (deal && deal.status === 'paid') events.push({ id: `paid:${deal.id}`, type: 'payment', status: 'paid', paidAt: deal.paidAt });
+  return events;
 }
 
 export const httpAdapter = {
   name: 'http',
 
   async start(ctx) {
-    const res = await fetch(`${ctx.apiUrl}/negotiations`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: body(ctx, { product: ctx.productHint, channel: ctx.channel })
-    });
-    if (!res.ok) await fail(res);
-    return res.json();
+    let view = null;
+    const known = ctx.negotiationId || recall(ctx);
+    if (known) {
+      try { view = (await call(ctx, `/negotiations/${encodeURIComponent(known)}`)).view; }
+      catch (err) { if (err.status !== 404 || ctx.negotiationId) throw err; }
+    }
+    if (!view) {
+      if (!ctx.productId) throw new Error('No product found on this page');
+      const body = { productId: ctx.productId, buyerKind: ctx.buyerKind, channel: ctx.channel };
+      if (ctx.buyerLabel) body.buyerLabel = ctx.buyerLabel;
+      view = (await post(ctx, '/negotiations', body)).view;
+    }
+    const id = view.negotiation.id;
+    remember(ctx, id);
+    call(ctx, `/market-briefs/${encodeURIComponent(view.product.id)}`)
+      .then((r) => { if (r.brief && r.brief.competitorPrices.length) mem(id).brief = r.brief; })
+      .catch(() => { /* no brief yet: the chat works without it */ });
+    return { negotiationId: id, product: toProduct(view.product), events: toEvents(view) };
   },
 
   async send(ctx, input, onEvent) {
-    const res = await fetch(`${ctx.apiUrl}/negotiations/${encodeURIComponent(ctx.negotiationId)}/messages`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream, application/json' },
-      body: body(ctx, { input })
+    const id = ctx.negotiationId;
+    mem(id).echo.push({ text: input.text, clientId: input.clientId });
+    const { view } = await post(ctx, `/negotiations/${encodeURIComponent(id)}/messages`, {
+      text: input.text,
+      clientMessageId: input.clientId
     });
-    if (!res.ok) await fail(res);
-    if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
-      await readEventStream(res, onEvent);
-    } else {
-      const data = await res.json();
-      (data.events || []).forEach(onEvent);
+    for (const ev of toEvents(view)) {
+      // The answer arrives whole; reveal a new seller message word by word.
+      if (ev.type === 'message' && ev.role === 'seller' && !ctx.seen(ev.id)) {
+        for (const word of ev.text.split(/(?<=\s)/)) {
+          onEvent({ type: 'message_delta', role: 'seller', messageId: ev.id, delta: word });
+          await sleep(12);
+        }
+        ev.messageId = ev.id;
+      }
+      onEvent(ev);
     }
   },
 
@@ -72,9 +185,8 @@ export const httpAdapter = {
     let timer;
     const tick = async () => {
       try {
-        const url = `${ctx.apiUrl}/negotiations/${encodeURIComponent(ctx.negotiationId)}/events?after=${getCursor()}`;
-        const res = await fetch(url);
-        if (res.ok) ((await res.json()).events || []).forEach(onEvent);
+        const { view } = await call(ctx, `/negotiations/${encodeURIComponent(ctx.negotiationId)}`);
+        if (!stopped) toEvents(view).forEach(onEvent);
       } catch { /* offline for a moment: try again on the next tick */ }
       if (!stopped) timer = setTimeout(tick, POLL_MS);
     };

@@ -180,8 +180,10 @@ function renderCheckout(c) {
   const card = el('div', 'card checkout');
   card.append(el('div', 'kicker', 'Deal agreed'));
   const row = el('div', 'price-row');
-  row.append(el('span', 'price', money(c.priceCents, c.currency)), el('span', 'unit', 'total, at your negotiated price'));
-  card.append(row);
+  if (c.priceCents != null) {
+    row.append(el('span', 'price', money(c.priceCents, c.currency)), el('span', 'unit', 'total, at your negotiated price'));
+    card.append(row);
+  }
   const url = safeUrl(c.url);
   const a = el('a', 'btn', c.provider === 'mock' ? 'Pay now (mock checkout) ↗' : 'Pay securely with Creem ↗');
   if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else a.setAttribute('disabled', '');
@@ -215,6 +217,7 @@ function applyEvent(ev) {
   if (!ev || !ev.type) return false;
   if (ev.type === 'typing') { setTyping(!!ev.on); return false; }
   if (ev.type === 'message_delta') {
+    if (state.seen.has(ev.messageId)) return false; // the full message already arrived
     let s = state.streams.get(ev.messageId);
     if (!s) {
       setTyping(false);
@@ -236,11 +239,12 @@ function applyEvent(ev) {
 
   switch (ev.type) {
     case 'message': {
-      const streamed = ev.messageId && state.streams.get(ev.messageId);
+      const streamKey = state.streams.has(ev.messageId) ? ev.messageId : ev.id;
+      const streamed = state.streams.get(streamKey);
       if (streamed) {
         streamed.bubble.textContent = ev.text;
         streamed.bubble.classList.remove('cursor');
-        state.streams.delete(ev.messageId);
+        state.streams.delete(streamKey);
       } else {
         append(bubble(ev.role || 'seller', ev.text));
       }
@@ -303,6 +307,7 @@ function start() {
     (res.events || []).forEach(applyEvent);
     if (res.product) state.product = res.product;
     state.stop = state.adapter.subscribe(state.ctx, () => state.cursor, applyEvent);
+    $('mockTag').hidden = state.adapter.name !== 'mock';
     hideError();
     renderQuick();
   }).catch((err) => {
@@ -438,7 +443,11 @@ $('composer').onsubmit = (e) => {
 };
 
 // ---- agent API (called by widget.js on the store page) -----------------------
-const reveal = () => { if (!state.open && state.cfg.openOnAgent !== false) setOpen(true); };
+// An agent that speaks first opens the negotiation as an agent (buyerKind, channel).
+const reveal = () => {
+  if (!state.started) Object.assign(state.ctx, { buyerKind: 'agent', channel: 'webmcp', buyerLabel: state.ctx.buyerLabel || 'Buyer agent' });
+  if (!state.open && state.cfg.openOnAgent !== false) setOpen(true);
+};
 const rpc = {
   open: () => setOpen(true),
   close: () => setOpen(false),
@@ -459,9 +468,11 @@ const rpc = {
   acceptOffer: async (p) => {
     await start();
     const o = state.offer;
-    if (!o || o.status !== 'proposed') throw new Error('No open offer to accept');
-    if (p && p.offerId && p.offerId !== o.id) throw new Error('That offer is no longer the current one');
+    if (state.checkout) return turnResult([]);
     reveal();
+    // The real API carries offers as chat text, so there may be no offer object to point at.
+    if (!o || o.status !== 'proposed') return send({ kind: 'accept', text: 'My user accepts your last offer. Please close the deal.' }, 'agent');
+    if (p && p.offerId && p.offerId !== o.id) throw new Error('That offer is no longer the current one');
     return send({ kind: 'accept', offerId: o.id, text: `My user accepts ${money(o.priceCents, o.currency)}${o.quantity > 1 ? ` per unit for ${o.quantity}` : ''}.` }, 'agent');
   },
   getCheckout: () => state.checkout,
@@ -483,8 +494,11 @@ function init(cfg) {
     productId: cfg.product ? cfg.product.id : null,
     productHint: cfg.product,
     pageUrl: cfg.pageUrl,
-    channel: 'human',
-    negotiationId: null
+    buyerKind: 'human',
+    channel: 'widget',
+    buyerLabel: cfg.buyerLabel || null,
+    negotiationId: cfg.negotiationId || null,
+    seen: (id) => state.seen.has(id)
   };
   const brand = cfg.brand || {};
   const root = document.documentElement;
@@ -534,5 +548,5 @@ if (embedded) {
   toParent({ type: 'ready' });
 } else {
   // Opened directly (development): run standalone against the mock.
-  init({ websiteId: 'demo', sessionId: 'standalone', adapter: new URLSearchParams(location.search).get('adapter') || 'mock', apiUrl: '/api', open: true, pageUrl: location.href });
+  init({ websiteId: 'demo', sessionId: 'standalone', adapter: new URLSearchParams(location.search).get('adapter') || 'mock', apiUrl: location.origin + '/api', open: true, pageUrl: location.href });
 }

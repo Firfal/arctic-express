@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AeroPress Original · Polar Supply Co.</title>
   <!--
-    Demo store (issue #9). A plain product page: the only integration is the
-    two <script> tags at the bottom. The product is found from the JSON-LD
-    block below, exactly as on a real store.
+    Standalone example of a third-party store page, with no backend: the widget
+    runs on the mock adapter. The real demo store is /store (src/app/store).
+    The only integration is the two <script> tags at the bottom. The product is
+    found from the JSON-LD block below, exactly as on a real store.
 
-    URL switches:  ?adapter=http  talk to the real API instead of the mock
-                   ?agent=1       start the scripted buyer agent on load
+    URL switches:  ?agent=1       start the scripted buyer agent on load
                    ?reset=1       forget the saved conversation
   -->
   <script type="application/ld+json">
@@ -95,7 +95,7 @@
     if (q.get('reset')) { try { Object.keys(localStorage).forEach(function (k) { if (/^nc[:-]/.test(k)) localStorage.removeItem(k); }); } catch (e) {} }
     window.NegotiationChatConfig = {
       websiteId: 'polar-supply',
-      adapter: q.get('adapter') || 'mock',   // "http" once the negotiation API is up
+      adapter: 'mock',   // this page's product is not in the database
       brand: { name: 'Polar Supply Co.', color: '#ffbe98' }
     };
   </script>
