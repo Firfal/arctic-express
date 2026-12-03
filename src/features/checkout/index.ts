@@ -74,6 +74,13 @@ function oneTimeClientError(): CheckoutError {
   return new CheckoutError(500, "internal", "Creem checkout could not be created.");
 }
 
+function receiptUrl(dealId: string, origin: string | undefined): string | undefined {
+  if (!origin) return;
+  const url = URL.parse(origin);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+  return new URL(`/deal/${encodeURIComponent(dealId)}`, url.origin).href;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -158,6 +165,7 @@ export function createCheckoutFeature(options: CheckoutFeatureOptions = {}): Che
           units: row.quantity,
           customPrice: row.agreed_price_cents,
           requestId: dealId,
+          successUrl: receiptUrl(row.id, (options.env ?? process.env).CHECKOUT_RETURN_ORIGIN),
           metadata: {
             dealId: row.id,
             negotiationId: row.negotiation_id,
