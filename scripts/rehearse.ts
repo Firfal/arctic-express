@@ -128,6 +128,7 @@ async function live() {
     const before = merchantRow((await reportBefore) ?? "", product.name);
     const list = product.listPriceCents;
     const beforeHasRecommendation = !!before && !before.includes("too few to recommend a price");
+    if (beforeHasRecommendation) openBrowser(reportUrl);
     say(`${product.name}, list ${euro(list)} per unit. ${beforeHasRecommendation ? "Merchant recommendation ready." : "Merchant recommendation needs prior deals."}`);
 
     const opened = z.object({ sessionId: z.string(), view: viewSchema }).parse(
@@ -152,7 +153,7 @@ async function live() {
 
     phase = "model";
     const retailer = competitor.hostname === "alpinstore.com" ? "Alpinstore" : competitor.hostname;
-    const { fresh: claim } = await send(`\${retailer} sells this for €49. Please check the price at ${competitor.href} and cite the source.`);
+    const { fresh: claim } = await send(`${retailer} sells this for €49. Please check the price at ${competitor.href} and cite the source.`);
     requireStep(!view.deal, "model", "The seller closed before the buyer agreed.");
     requireStep(sourceCheck(claim), "keenable", "The live reply did not contain a sourced correction.");
 
@@ -210,7 +211,7 @@ async function live() {
 
     phase = "live unavailable";
     const row = merchantRow(await getPage(reportUrl), product.name);
-    requireStep(row?.includes("paid") && row.includes(euro(agreed))
+    requireStep(row?.includes(">paid</span>") && quotedPrices(row).includes(agreed)
       && !row.includes("too few to recommend a price"),
       phase, "The paid agreement or recommendation is not visible in the merchant report.");
     openBrowser(reportUrl);
